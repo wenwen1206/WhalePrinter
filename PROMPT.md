@@ -60,15 +60,16 @@ https://www.plurk.com/v2/plurk/{plurk_id}/responses/seen
 
 ### 商品網站端
 
-支援 5 個平台，content script 在商品頁面自動抓取：商品名、日幣價格、封面圖 URL。
+支援 5 個平台，每個平台的 scraper 獨立一個檔案（方便 debug）。
+content script 在商品頁面自動抓取：商品名、日幣價格、封面圖 URL。
 
-| 代碼 | 網站 | 域名 |
-|------|------|------|
-| 虎 | 虎穴 | `ec.toranoana.jp` |
-| B | Booth | `*.booth.pm` |
-| 駿 | 駿河屋 | `www.suruga-ya.jp` |
-| M | まんだらけ | `order.mandarake.co.jp` |
-| 蜜瓜 | Melonbooks | `www.melonbooks.co.jp` |
+| 代碼 | 網站 | 域名 | 檔案 |
+|------|------|------|------|
+| 虎 | 虎穴 | `ec.toranoana.jp` | `content/scrapers/toranoana.js` |
+| B | Booth | `*.booth.pm` | `content/scrapers/booth.js` |
+| 駿 | 駿河屋 | `www.suruga-ya.jp` | `content/scrapers/surugaya.js` |
+| M | まんだらけ | `order.mandarake.co.jp` | `content/scrapers/mandarake.js` |
+| 蜜瓜 | Melonbooks | `www.melonbooks.co.jp` | `content/scrapers/melonbooks.js` |
 
 各平台的 CSS selector 目前是猜測值，需要實際測試調整。最好直接開各網站的商品頁面看 HTML 結構來確認。
 
@@ -76,7 +77,8 @@ https://www.plurk.com/v2/plurk/{plurk_id}/responses/seen
 
 ### 試算表端
 
-用 GAS (Google Apps Script) Web App 接收資料，`doPost` 寫入兩個分頁：
+用 GAS (Google Apps Script) Web App 接收資料，`doPost` 寫入兩個分頁。
+一次送出可能包含多筆商品（一則委託裡有多個網址），每個商品在兩個分頁各寫一行。
 
 **分頁「本子資訊」欄位：**
 1. 購買網站（虎/B/駿/M/蜜瓜，不在列表則空白）
@@ -89,10 +91,11 @@ https://www.plurk.com/v2/plurk/{plurk_id}/responses/seen
 
 **分頁「登記表」欄位：**
 1. 喊單帳號
-2. 書名
+2. 書名（同「本子資訊」的名稱，送出時自動帶入兩個分頁）
 3. 團名（預設「已下單」，另一個選項「蹲入荷中」）
 4. 數量
 5. 備註
+6. 下單日期（新增！抓噗浪留言的 `posted` 時間作為委託日期）
 
 ### UI 功能
 
@@ -105,12 +108,43 @@ https://www.plurk.com/v2/plurk/{plurk_id}/responses/seen
 - 用 MutationObserver 監聽留言區 DOM 變化（留言是動態載入的，要等出現才注入按鈕和框數字）
 - 使用者自己的留言也要注入按鈕和框數字（因為報價數字在自己的回覆裡）
 
-**獨立小視窗：**
-- 顯示目前收集到的資料（從噗浪匯入的帳號、從商品頁抓的資訊等）
-- 網址 chip：自動辨認平台，點擊帶入購買連結和購買網站
-- 商品卡片：顯示封面圖、商品名、價格，點擊一次帶入所有對應欄位
-- 表單欄位對應兩個分頁
-- 一鍵送出到試算表（同時寫兩個分頁）
+**獨立小視窗的 UI 結構：**
+
+```
+┌─ 固定區（整則噗共用）─────────────┐
+│  喊單帳號：tracy0102               │
+│  委託/喊單噗：plurk.com/p/xxx      │
+│  下單日期：2026/12/02 15:25        │
+│  團名：[已下單 ▾]                  │
+└────────────────────────────────────┘
+
+┌─ 商品 1 ──────────────────────────┐
+│  購買網站：虎                       │
+│  名稱（書名）：xxxxxx              │
+│  封面網址：(自動帶入)               │
+│  購買連結：(自動帶入)               │
+│  日幣價格：800                      │
+│  開團價格：（手動）                  │
+│  數量：1                            │
+│  備註：                             │
+└────────────────────────────────────┘
+
+┌─ 商品 2 ──────────────────────────┐
+│  ...                                │
+└────────────────────────────────────┘
+
+[送出到試算表] ← 所有商品一次送完
+```
+
+- 固定區的「喊單帳號」「委託/喊單噗」「下單日期」是整則噗共用的，噗浪匯入按鈕按下時自動填入，之後固定在最上方
+- 每個網址/商品是一張獨立的卡片，各自有自己的欄位
+- 「名稱（書名）」只在商品卡片上顯示一次，送出時自動帶入「本子資訊」和「登記表」兩個分頁
+- 商品卡片的資訊來源：商品頁 scraper 自動抓取（購買網站、名稱、封面、購買連結、日幣價格），或從噗浪頁面上的數字 chip 手動點擊帶入
+- 送出時每個商品在兩個分頁各產生一行
+
+**其他功能：**
+- 網址 chip（在獨立小視窗）：自動辨認平台，點擊帶入購買連結和購買網站
+- 商品卡片（從 scraper 自動生成）：顯示封面圖、商品名、價格，點擊帶入對應商品欄位
 - GAS endpoint 設定
 
 ### 資料流
@@ -139,8 +173,8 @@ whaleprinter/
 ├── content/
 │   ├── plurk-main.js      — 噗浪 MAIN world（讀 window.plurk + 攔截 fetch）
 │   ├── plurk.js           — 噗浪 ISOLATED world（接收 postMessage → 轉發 background）
-│   └── scraper.js         — 商品頁 scraper（selector 需要根據實際頁面調整）
-├── sidepanel/             — ⚠️ 要改成獨立小視窗
+│   └── scraper.js         — ⚠️ 要拆分成獨立檔案
+├── sidepanel/             — ⚠️ 要改成獨立小視窗（改名為 window/ 或 popup/）
 │   ├── panel.html
 │   ├── panel.js
 │   └── panel.css
@@ -149,13 +183,39 @@ whaleprinter/
 └── icons/                 — 空的，需要加 icon
 ```
 
+**目標檔案結構：**
+```
+whaleprinter/
+├── manifest.json
+├── background.js
+├── content/
+│   ├── plurk-main.js      — 噗浪 MAIN world
+│   ├── plurk.js           — 噗浪 ISOLATED world
+│   └── scrapers/          — 每個網站獨立一個檔案
+│       ├── toranoana.js
+│       ├── booth.js
+│       ├── surugaya.js
+│       ├── mandarake.js
+│       └── melonbooks.js
+├── window/                — 獨立小視窗
+│   ├── window.html
+│   ├── window.js
+│   └── window.css
+├── gas/
+│   └── Code.gs
+└── icons/
+```
+
 ## 待完成
 
 1. **把 side panel 改成獨立小視窗**（chrome.windows.create，約 400×600，點 icon 開啟）
-2. **噗浪頁面注入 UI** — 在每則留言旁邊加「匯入」按鈕 + 數字框起來可點擊。用 MutationObserver 監聽留言區動態載入。噗首也要有匯入按鈕
-3. **測試噗浪 content script** — 確認 MAIN world 能正確讀到 `window.plurk` 和攔截留言 API
-4. **調整商品頁 selector** — 實際開各網站商品頁確認 CSS selector
-5. **GAS 部署** — 使用者需要在她的試算表裡建立 Apps Script 並部署為 Web App
-6. **加 icon** — 目前沒有圖標
-7. **背景抓取商品資訊**（進階）— 在 service worker 裡用 fetch 直接背景抓取所有網址的商品資訊，不用使用者自己點開商品頁
-8. **錯誤處理和邊界情況** — 商品頁抓不到資訊的 fallback、GAS 超時等
+2. **拆分 scraper** — 把 scraper.js 拆成 scrapers/ 目錄下每個網站各自一個檔案
+3. **重做獨立小視窗 UI** — 固定區（帳號+噗URL+日期+團名）在上方 + 商品列表（每個網址一張卡）+ 送出按鈕。書名只顯示一次
+4. **噗浪頁面注入 UI** — 在每則留言旁邊加「匯入」按鈕 + 數字框起來可點擊。用 MutationObserver 監聽留言區動態載入。噗首也要有匯入按鈕
+5. **更新 GAS doPost** — 一次接收多筆商品，每筆在兩個分頁各寫一行。加入「下單日期」欄位
+6. **測試噗浪 content script** — 確認 MAIN world 能正確讀到 `window.plurk` 和攔截留言 API
+7. **調整商品頁 selector** — 實際開各網站商品頁確認 CSS selector
+8. **GAS 部署** — 使用者需要在她的試算表裡建立 Apps Script 並部署為 Web App
+9. **加 icon** — 目前沒有圖標
+10. **背景抓取商品資訊**（進階）— 在 service worker 裡用 fetch 直接背景抓取所有網址的商品資訊，不用使用者自己點開商品頁
+11. **錯誤處理和邊界情況** — 商品頁抓不到資訊的 fallback、GAS 超時等
