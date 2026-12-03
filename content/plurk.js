@@ -33,7 +33,7 @@
           contentRaw: r.content_raw,
           posted: r.posted,
           parsed: parseContent(r.content_raw),
-          userName: findUserName(data.users, r.user_id)
+          nickName: findUserNickName(data.users, r.user_id)
         }));
 
       chrome.runtime.sendMessage({
@@ -83,9 +83,9 @@
     return '';
   }
 
-  function findUserName(users, userId) {
+  function findUserNickName(users, userId) {
     if (!users) return '';
     const user = users.find(u => u.id === userId);
-    return user ? (user.display_name || user.nick_name) : '';
+    return user ? user.nick_name : '';
   }
 })();

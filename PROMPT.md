@@ -54,7 +54,8 @@ https://www.plurk.com/v2/plurk/{plurk_id}/responses/seen
 ```
 在 MAIN world 的 content script 裡攔截 `window.fetch`，當 URL 包含 `/v2/plurk/` 和 `/responses` 時，clone response 讀取 JSON。
 
-使用者的噗浪 user_id 是 `17062069`（wen120606），用來過濾掉她自己的留言。
+使用者的噗浪 user_id 是 `17062069`（nick_name: `wen120606`），用來過濾掉她自己的留言。
+注意：「喊單帳號」是客人的 `nick_name`，不是 `user_id` 也不是 `display_name`。
 
 **重要**：很多客人會直接在留言裡喊單（不只是主噗）。外掛需要能讓使用者從留言列表中選取要處理的委託。
 
@@ -258,3 +259,37 @@ whaleprinter/
 9. **加 icon** — 目前沒有圖標
 10. **背景抓取商品資訊**（進階）— 在 service worker 裡用 fetch 直接背景抓取所有網址的商品資訊，不用使用者自己點開商品頁
 11. **錯誤處理和邊界情況** — 商品頁抓不到資訊的 fallback、GAS 超時等
+
+## 已知問題 & 踩過的坑
+
+### 噗浪 CSP 限制
+噗浪有嚴格的 Content Security Policy，不能用 inline script injection（`document.createElement('script'); script.textContent = '...'`）。必須用 Manifest V3 的 `world: "MAIN"` 搭配獨立 JS 檔案。
+
+### fetch 攔截時機
+`run_at: "document_end"` 或 `"document_idle"` 都太晚——噗浪自己的 JS 在頁面載入時就會 call fetch 拿留言，如果覆寫 fetch 的時機在噗浪 JS 之後，就攔不到。**必須用 `run_at: "document_start"`**。
+
+但 `document_start` 時 `window.plurk` 變數還不存在（噗浪的 JS 還沒跑），所以：
+- fetch 覆寫 → 馬上執行（不等任何事件）
+- 讀 `window.plurk` → 延遲到 `window.addEventListener('load', ...)` 
+
+### 帳號欄位是 nick_name 不是 user_id
+噗浪 API 裡：
+- `user_id` — 純數字 ID（如 `15612555`），內部用，不顯示
+- `nick_name` — 帳號名（如 `tracy0102`），就是網址裡的那個，**這才是「喊單帳號」**
+- `display_name` — 顯示名稱，可以自訂，不一定等於 nick_name
+
+代碼裡用 `nick_name` 當作喊單帳號，不要用 `display_name` 或 `user_id`。
+
+### ID 對應關係
+- `plurk_id`（如 `359594094134453`）— 整則噗的 ID
+- response `id`（如 `641069109253269`）— 單則留言的 ID，對應 DOM 裡的 `data-rid`
+- `user_id` — 發文者的數字 ID，對應 DOM 裡的 `data-uid`
+
+### 留言時間不在 DOM 裡
+噗浪留言區的 DOM 裡沒有精確的留言時間（只有模糊的 timeago）。精確時間只在 API response 的 `posted` 欄位裡。所以必須靠攔截 fetch 拿到的 JSON 資料，用 `data-rid`（留言 ID）把 DOM 元素跟 API 資料配對起來。
+
+### 噗浪留言是動態載入的
+留言區不是一次全部渲染，會在滾動時動態載入。所以注入匯入按鈕和數字框必須用 MutationObserver 監聽 DOM 變化。不過噗浪預設會自動滾到最新留言（向上載入更多），通常不會漏。
+
+### 使用者自己的留言也需要處理
+雖然過濾掉使用者自己的留言不送進委託清單，但使用者自己的留言裡可能有報價數字，所以匯入按鈕和數字框起來的功能要包含自己的留言。
