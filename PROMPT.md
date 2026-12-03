@@ -58,6 +58,41 @@ https://www.plurk.com/v2/plurk/{plurk_id}/responses/seen
 
 **重要**：很多客人會直接在留言裡喊單（不只是主噗）。外掛需要能讓使用者從留言列表中選取要處理的委託。
 
+**噗浪留言區 DOM 結構（已確認）：**
+
+噗首（主噗）：
+```html
+<div class="plurk cboxAnchor divplurk bigplurk" 
+     data-pid="噗ID" data-uid="發文者ID" data-type="plurk">
+    <div class="avatar">...</div>
+    <div class="user"><a href="/帳號" data-uid="ID" class="name">顯示名稱</a></div>
+    <div class="time"><time datetime="2026-12-02T15:20:05Z" class="timeago">...</time></div>
+    <div class="content"><div class="text_holder">噗的內容</div></div>
+    <div class="controls clearfix"></div>
+</div>
+```
+
+每則留言：
+```html
+<div class="plurk cboxAnchor response clearfix divresponse" 
+     data-pid="噗ID" data-rid="留言ID" data-type="response">
+    <div class="avatar">...</div>
+    <div class="user"><a href="/帳號" data-uid="ID" class="name">顯示名稱</a></div>
+    <div class="content"><div class="text_holder">留言內容</div></div>
+    <div class="video_holder"></div>
+    <div data-component="plurk-response-reactions" ...>...</div>
+</div>
+```
+
+辨識方式：
+- 噗首 → `data-type="plurk"` / class `.divplurk`
+- 留言 → `data-type="response"` / class `.divresponse`
+- `data-rid` = 留言 ID（可定位具體哪則）
+- `data-uid` = 發文者 user_id（在 `.user a.name` 上）
+- 留言內容在 `.text_holder` 裡面
+- 匯入按鈕注入位置：`.content` 後面
+- 數字框起來：改 `.text_holder` 裡面的文字
+
 ### 商品網站端
 
 支援 5 個平台，每個平台的 scraper 獨立一個檔案（方便 debug）。
