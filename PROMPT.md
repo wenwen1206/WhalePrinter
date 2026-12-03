@@ -96,11 +96,22 @@ https://www.plurk.com/v2/plurk/{plurk_id}/responses/seen
 
 ### UI 功能
 
-- 留言列表：自動過濾掉使用者自己的回覆，每則留言顯示為卡片，點擊帶入喊單帳號
+有兩個操作介面：噗浪頁面上的注入UI + 獨立小視窗。
+
+**噗浪頁面上（content script 注入）：**
+- 每則留言（包含噗首）旁邊注入一個「匯入」按鈕，點了才抓該則的內容（不是一次抓全部）
+- 留言裡的數字直接在頁面上用 `<span>` 框起來，變成可點擊的元素。點了就填入獨立小視窗裡目前 focus 的欄位
+- 數字帶上下文智能標記：後面跟著「本」「冊」→ 數量類、「元」「円」→ 價格類
+- 用 MutationObserver 監聽留言區 DOM 變化（留言是動態載入的，要等出現才注入按鈕和框數字）
+- 使用者自己的留言也要注入按鈕和框數字（因為報價數字在自己的回覆裡）
+
+**獨立小視窗：**
+- 顯示目前收集到的資料（從噗浪匯入的帳號、從商品頁抓的資訊等）
 - 網址 chip：自動辨認平台，點擊帶入購買連結和購買網站
-- 數字 chip：自動從留言抓出所有數字，帶上下文（後面跟著「本」→ 數量、「元」「円」→ 價格），點一下帶入目前 focus 的輸入框
 - 商品卡片：顯示封面圖、商品名、價格，點擊一次帶入所有對應欄位
+- 表單欄位對應兩個分頁
 - 一鍵送出到試算表（同時寫兩個分頁）
+- GAS endpoint 設定
 
 ### 資料流
 
@@ -140,10 +151,11 @@ whaleprinter/
 
 ## 待完成
 
-1. **把 side panel 改成獨立小視窗**（chrome.windows.create）
-2. **測試噗浪 content script** — 確認 MAIN world 能正確讀到 `window.plurk` 和攔截留言 API
-3. **調整商品頁 selector** — 實際開各網站商品頁確認 CSS selector
-4. **GAS 部署** — 使用者需要在她的試算表裡建立 Apps Script 並部署為 Web App
-5. **加 icon** — 目前沒有圖標
-6. **背景抓取商品資訊**（進階）— 目前是使用者點開商品頁時 content script 抓，未來可以在 service worker 裡用 fetch 直接背景抓取所有網址的商品資訊（需要 host_permissions）
-7. **錯誤處理和邊界情況** — 商品頁抓不到資訊的 fallback、GAS 超時等
+1. **把 side panel 改成獨立小視窗**（chrome.windows.create，約 400×600，點 icon 開啟）
+2. **噗浪頁面注入 UI** — 在每則留言旁邊加「匯入」按鈕 + 數字框起來可點擊。用 MutationObserver 監聽留言區動態載入。噗首也要有匯入按鈕
+3. **測試噗浪 content script** — 確認 MAIN world 能正確讀到 `window.plurk` 和攔截留言 API
+4. **調整商品頁 selector** — 實際開各網站商品頁確認 CSS selector
+5. **GAS 部署** — 使用者需要在她的試算表裡建立 Apps Script 並部署為 Web App
+6. **加 icon** — 目前沒有圖標
+7. **背景抓取商品資訊**（進階）— 在 service worker 裡用 fetch 直接背景抓取所有網址的商品資訊，不用使用者自己點開商品頁
+8. **錯誤處理和邊界情況** — 商品頁抓不到資訊的 fallback、GAS 超時等
