@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WhalePrinter</title>
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body>
+  <header>
+    <h1>🐋 WhalePrinter</h1>
+    <button id="btn-settings" title="設定">⚙️</button>
+  </header>
+
+  <!-- 設定面板 -->
+  <section id="settings-panel" class="panel hidden">
+    <h2>設定</h2>
+    <label>
+      GAS Endpoint URL
+      <input type="text" id="gas-endpoint" placeholder="https://script.google.com/macros/s/...">
+    </label>
+    <button id="btn-save-settings">儲存</button>
+  </section>
+
+  <!-- 噗浪委託區 -->
+  <section id="plurk-section" class="panel">
+    <h2>噗浪委託</h2>
+    <div id="plurk-status" class="status">等待開啟噗浪頁面...</div>
+
+    <!-- 主噗資訊 -->
+    <div id="plurk-main" class="hidden">
+      <div class="field-row">
+        <span class="label">發噗者</span>
+        <span id="plurk-user" class="value"></span>
+      </div>
+      <div class="field-row">
+        <span class="label">時間</span>
+        <span id="plurk-time" class="value"></span>
+      </div>
+      <div id="plurk-urls" class="chip-container"></div>
+      <div id="plurk-numbers" class="chip-container"></div>
+    </div>
+
+    <!-- 留言列表 -->
+    <div id="responses-list"></div>
+  </section>
+
+  <!-- 商品資訊區 -->
+  <section id="products-section" class="panel">
+    <h2>商品資訊</h2>
+    <div id="products-list">
+      <div class="status">尚未抓取商品</div>
+    </div>
+  </section>
+
+  <!-- 委託單（本子資訊） -->
+  <section id="book-info-section" class="panel">
+    <h2>本子資訊</h2>
+    <div class="form-grid">
+      <label>購買網站
+        <select id="field-site">
+          <option value="">（空白）</option>
+          <option value="虎">虎（虎穴）</option>
+          <option value="B">B（Booth）</option>
+          <option value="駿">駿（駿河屋）</option>
+          <option value="M">M（まんだらけ）</option>
+          <option value="蜜瓜">蜜瓜</option>
+        </select>
+      </label>
+      <label>封面網址
+        <input type="text" id="field-cover-url" placeholder="自動帶入">
+      </label>
+      <label>名稱（書名）
+        <input type="text" id="field-book-name" placeholder="自動帶入">
+      </label>
+      <label>委託/喊單噗
+        <input type="text" id="field-plurk-url" placeholder="自動帶入" readonly>
+      </label>
+      <label>購買連結
+        <input type="text" id="field-product-url" placeholder="自動帶入">
+      </label>
+      <label>日幣價格
+        <input type="number" id="field-jpy-price" placeholder="自動帶入">
+      </label>
+      <label>開團價格
+        <input type="number" id="field-group-price" placeholder="手動填寫">
+      </label>
+    </div>
+  </section>
+
+  <!-- 登記表 -->
+  <section id="register-section" class="panel">
+    <h2>登記表</h2>
+    <div class="form-grid">
+      <label>喊單帳號
+        <input type="text" id="field-account" placeholder="自動帶入">
+      </label>
+      <label>書名
+        <input type="text" id="field-reg-book-name" placeholder="自動帶入">
+      </label>
+      <label>團名
+        <select id="field-group-name">
+          <option value="已下單">已下單</option>
+          <option value="蹲入荷中">蹲入荷中</option>
+        </select>
+      </label>
+      <label>數量
+        <input type="number" id="field-quantity" value="1" min="1">
+      </label>
+      <label>備註
+        <input type="text" id="field-note" placeholder="">
+      </label>
+    </div>
+  </section>
+
+  <!-- 送出 -->
+  <section id="submit-section" class="panel">
+    <button id="btn-submit" class="btn-primary">送出到試算表</button>
+    <button id="btn-clear" class="btn-secondary">清除資料</button>
+    <div id="submit-status"></div>
+  </section>
+
+  <script src="panel.js"></script>
+</body>
+</html>
