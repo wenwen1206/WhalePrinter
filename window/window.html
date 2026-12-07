@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WhalePrinter</title>
+  <link rel="stylesheet" href="window.css">
+</head>
+<body>
+  <header>
+    <h1>🐋 WhalePrinter</h1>
+    <div class="header-buttons">
+      <button id="btn-pin" title="釘選在最上層">📌</button>
+      <button id="btn-settings" title="設定">⚙️</button>
+    </div>
+  </header>
+
+  <!-- 釘選時，原本的視窗顯示這個 -->
+  <div id="pinned-overlay" class="hidden">
+    <div class="pinned-box">
+      <div class="pinned-icon">📌</div>
+      <p>已經釘選在最上層的視窗了</p>
+      <p class="sub">這個視窗可以縮小到工作列，但不要關掉，關掉的話釘選視窗也會一起關</p>
+      <button id="btn-unpin" class="btn-small">取消釘選</button>
+    </div>
+  </div>
+
+  <!-- 在商品頁抓到的商品（固定在上方，不跟著捲動） -->
+  <section id="scraped-panel" class="hidden">
+    <div class="scraped-head">
+      <button id="scraped-toggle" type="button" title="收合 / 展開">
+        <span class="caret">▾</span>
+        <span class="scraped-title">抓到的商品 <span id="scraped-count"></span></span>
+        <span class="scraped-target">點一下填進 <b id="scraped-target-name">商品 1</b></span>
+      </button>
+      <button id="btn-clear-scraped" type="button" title="清掉這份清單（不影響商品卡）">清除</button>
+    </div>
+    <div id="scraped-list" class="scraped-list"></div>
+  </section>
+
+  <main>
+    <!-- 設定 -->
+    <section id="settings-panel" class="panel hidden">
+      <h2>設定</h2>
+      <label class="field">GAS Endpoint URL
+        <input type="text" id="gas-endpoint" placeholder="https://script.google.com/macros/s/.../exec">
+      </label>
+      <button id="btn-save-settings" class="btn-small">儲存</button>
+    </section>
+
+    <!-- 固定區（整則委託共用） -->
+    <section id="fixed-panel" class="panel">
+      <div id="empty-hint" class="hint">到噗浪留言旁邊按「匯入」開始，或直接在下面手動填寫</div>
+      <label class="field">喊單帳號
+        <input type="text" data-fixed="account" placeholder="客人的噗浪帳號">
+      </label>
+      <label class="field">委託/喊單噗
+        <input type="text" data-fixed="plurkUrl" placeholder="https://www.plurk.com/p/...">
+      </label>
+      <label class="field">下單日期
+        <input type="text" data-fixed="orderDate" placeholder="2026/12/02 23:25">
+      </label>
+
+      <details id="source-box" class="hidden">
+        <summary>委託內容</summary>
+        <div id="source-text"></div>
+      </details>
+
+      <div id="url-chips" class="chips"></div>
+    </section>
+
+    <!-- 商品卡 -->
+    <div id="items"></div>
+    <div class="items-actions">
+      <button id="btn-add-item" class="btn-dashed">＋ 新增商品</button>
+      <button id="btn-clear-items" class="btn-dashed btn-dashed-danger" title="商品卡和「抓到的商品」都清掉，帳號/噗網址/日期保留">清空所有商品卡</button>
+    </div>
+
+    <!-- 運費（虎穴以外，每家店一筆）：含運報價 − 各本開團價 = 運費，送出時在登記表多寫一行 -->
+    <section id="shipping-panel" class="panel hidden">
+      <h2>運費 <span class="sub">虎穴以外，每家店一筆</span></h2>
+      <div id="shipping-list"></div>
+      <p class="hint">填「含運報價」（台幣）就會算出運費，送出時在登記表多一行「運費」。不填就不寫。</p>
+    </section>
+  </main>
+
+  <!-- 背景送出佇列（送出中 / 失敗的） -->
+  <section id="queue-panel" class="hidden">
+    <div id="queue-list"></div>
+  </section>
+
+  <footer>
+    <div id="submit-status"></div>
+    <div class="footer-buttons">
+      <button id="btn-clear" class="btn-secondary" title="帳號、噗網址、日期、商品卡全部清掉">全部清除</button>
+      <button id="btn-submit" class="btn-primary">送出到試算表</button>
+    </div>
+  </footer>
+
+  <template id="item-template">
+    <section class="panel item">
+      <div class="item-head">
+        <span class="item-title"></span>
+        <span class="fetch-badge"></span>
+        <div class="item-buttons">
+          <button class="btn-open hidden" title="在新分頁開啟商品頁">開啟</button>
+          <button class="btn-refetch hidden" title="背景重新抓取這個網址">重抓</button>
+          <button class="btn-item-clear" title="清空這張卡的內容">清空</button>
+          <button class="btn-remove" title="刪掉這張卡">✕ 刪除</button>
+        </div>
+      </div>
+      <div class="fetch-error hidden"></div>
+      <div class="row">
+        <div class="field">團名
+          <button type="button" class="group-toggle" title="點一下切換「已下單 / 蹲入荷中」"></button>
+        </div>
+        <label class="field">購買網站
+          <select data-field="site">
+            <option value="">（空白）</option>
+            <option value="虎">虎（虎穴）</option>
+            <option value="B">B（Booth）</option>
+            <option value="駿">駿（駿河屋）</option>
+            <option value="M">M（まんだらけ）</option>
+            <option value="蜜瓜">蜜瓜</option>
+          </select>
+        </label>
+      </div>
+      <label class="field">名稱（書名）
+        <input type="text" data-field="bookName">
+      </label>
+      <div class="cover-row">
+        <img class="cover" alt="">
+        <div class="cover-fields">
+          <label class="field">封面網址
+            <input type="text" data-field="coverUrl" placeholder="商品頁自動帶入">
+          </label>
+          <label class="field">購買連結
+            <input type="text" data-field="productUrl">
+          </label>
+        </div>
+      </div>
+      <div class="row row-3">
+        <label class="field">日幣價格
+          <input type="text" inputmode="numeric" data-field="jpyPrice">
+        </label>
+        <label class="field">開團價格
+          <input type="text" inputmode="numeric" data-field="groupPrice" placeholder="日幣×0.25">
+        </label>
+        <label class="field">數量
+          <input type="text" inputmode="numeric" data-field="quantity">
+        </label>
+      </div>
+      <!-- 好幾本一起報價時：開團價先填總價，再按這裡依本數平分 -->
+      <div class="split-line hidden">
+        <span class="split-text"></span>
+        <button type="button" class="btn-split"></button>
+      </div>
+      <label class="field">備註
+        <input type="text" data-field="note">
+      </label>
+    </section>
+  </template>
+
+  <script src="window.js"></script>
+</body>
+</html>
