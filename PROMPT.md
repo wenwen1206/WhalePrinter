@@ -101,7 +101,7 @@ content script 在商品頁面自動抓取：商品名、日幣價格、封面�
 
 | 代碼 | 網站 | 域名 | 檔案 |
 |------|------|------|------|
-| 虎 | 虎穴 | `ec.toranoana.jp` | `content/scrapers/toranoana.js` |
+| 虎 | 虎穴 | `ec.toranoana.jp`（一般向）、`ecs.toranoana.jp`（女性向） | `content/scrapers/toranoana.js` |
 | B | Booth | `*.booth.pm` | `content/scrapers/booth.js` |
 | 駿 | 駿河屋 | `www.suruga-ya.jp` | `content/scrapers/surugaya.js` |
 | M | まんだらけ | `order.mandarake.co.jp` | `content/scrapers/mandarake.js` |

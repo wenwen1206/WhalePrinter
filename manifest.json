@@ -1,48 +1,59 @@
 {
   "manifest_version": 3,
   "name": "WhalePrinter",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "description": "代購委託自動抓取工具",
   "permissions": [
     "storage",
-    "sidePanel",
-    "activeTab"
+    "offscreen",
+    "contextMenus"
   ],
   "host_permissions": [
     "https://www.plurk.com/*",
-    "https://ec.toranoana.jp/*",
+    "https://*.toranoana.jp/*",
     "https://*.booth.pm/*",
     "https://www.suruga-ya.jp/*",
     "https://order.mandarake.co.jp/*",
-    "https://www.melonbooks.co.jp/*"
+    "https://www.melonbooks.co.jp/*",
+    "https://share.google/*",
+    "https://www.google.com/*",
+    "https://script.google.com/*",
+    "https://script.googleusercontent.com/*"
   ],
   "background": {
     "service_worker": "background.js"
-  },
-  "side_panel": {
-    "default_path": "sidepanel/panel.html"
   },
   "content_scripts": [
     {
       "matches": ["https://www.plurk.com/p/*"],
       "js": ["content/plurk-main.js"],
       "world": "MAIN",
-      "run_at": "document_end"
+      "run_at": "document_start"
     },
     {
       "matches": ["https://www.plurk.com/p/*"],
       "js": ["content/plurk.js"],
+      "css": ["content/plurk.css"],
       "run_at": "document_start"
     },
     {
       "matches": [
         "https://ec.toranoana.jp/*",
+        "https://ecs.toranoana.jp/*",
         "https://*.booth.pm/*",
         "https://www.suruga-ya.jp/*",
         "https://order.mandarake.co.jp/*",
         "https://www.melonbooks.co.jp/*"
       ],
-      "js": ["content/scraper.js"],
+      "js": [
+        "content/scrapers/_common.js",
+        "content/scrapers/toranoana.js",
+        "content/scrapers/booth.js",
+        "content/scrapers/surugaya.js",
+        "content/scrapers/mandarake.js",
+        "content/scrapers/melonbooks.js",
+        "content/scraper.js"
+      ],
       "run_at": "document_idle"
     }
   ],
