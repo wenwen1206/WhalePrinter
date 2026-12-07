@@ -62,14 +62,31 @@ async function loadStoredData() {
 // === 噗浪資料渲染 ===
 
 function renderPlurkData(data) {
-  const { plurk, responses } = data;
+  const { plurk, responses, users } = data;
+
+  // 噗網址：主噗資料還沒到時，也可以先用留言那邊帶來的
+  if (data.pageUrl) {
+    document.getElementById('field-plurk-url').value = data.pageUrl;
+  }
 
   if (plurk) {
     document.getElementById('plurk-status').classList.add('hidden');
-    document.getElementById('plurk-main').classList.remove('hidden');
+    const mainEl = document.getElementById('plurk-main');
+    mainEl.classList.remove('hidden');
 
+    // 發噗者帳號：先用 DOM 抓到的，抓不到再從留言 API 的 users 找
+    const ownerNick = plurk.ownerNickName ||
+      findNick(users, plurk.ownerId) || findNick(users, plurk.userId) || '';
+    document.getElementById('plurk-user').textContent = ownerNick || `(id ${plurk.userId})`;
     document.getElementById('plurk-time').textContent = formatTime(plurk.posted);
-    document.getElementById('field-plurk-url').value = plurk.pageUrl || '';
+
+    // 點主噗 → 帶入發噗者帳號 + 發噗時間（私噗委託用）
+    mainEl.onclick = (e) => {
+      if (e.target.closest('.chip')) return;
+      selectCard(mainEl);
+      document.getElementById('field-account').value = ownerNick;
+      document.getElementById('field-order-date').value = formatDateTime(plurk.posted);
+    };
 
     // 渲染網址chips
     const urlContainer = document.getElementById('plurk-urls');
@@ -95,7 +112,7 @@ function renderPlurkData(data) {
           'chip-number',
           () => fillNumber(n.value)
         );
-        urlContainer.appendChild(chip);
+        numContainer.appendChild(chip);
       });
     }
   }
@@ -116,7 +133,13 @@ function renderResponses(responses) {
 
     const meta = document.createElement('div');
     meta.className = 'meta';
-    meta.innerHTML = `<span>${r.userName || r.userId}</span><span>${formatTime(r.posted)}</span>`;
+    const who = document.createElement('span');
+    who.textContent = r.nickName
+      ? (r.displayName && r.displayName !== r.nickName ? `${r.displayName} (@${r.nickName})` : `@${r.nickName}`)
+      : `(id ${r.userId})`;
+    const when = document.createElement('span');
+    when.textContent = formatTime(r.posted);
+    meta.append(who, when);
 
     const content = document.createElement('div');
     content.className = 'content';
@@ -153,12 +176,12 @@ function renderResponses(responses) {
       }
     }
 
-    // 點擊留言 → 帶入喊單帳號
+    // 點擊留言 → 帶入喊單帳號（nick_name）+ 下單日期（該則留言時間）
     card.addEventListener('click', (e) => {
       if (e.target.closest('.chip')) return; // chip有自己的handler
-      document.querySelectorAll('.response-card').forEach(c => c.classList.remove('selected'));
-      card.classList.add('selected');
-      document.getElementById('field-account').value = r.userName || '';
+      selectCard(card);
+      document.getElementById('field-account').value = r.nickName || '';
+      document.getElementById('field-order-date').value = formatDateTime(r.posted);
     });
 
     container.appendChild(card);
@@ -242,7 +265,8 @@ async function submitData() {
       bookName: document.getElementById('field-reg-book-name').value,
       groupName: document.getElementById('field-group-name').value,
       quantity: document.getElementById('field-quantity').value,
-      note: document.getElementById('field-note').value
+      note: document.getElementById('field-note').value,
+      orderDate: document.getElementById('field-order-date').value
     }
   };
 
@@ -289,6 +313,26 @@ function createChip(text, className, onClick) {
   chip.textContent = text;
   chip.addEventListener('click', onClick);
   return chip;
+}
+
+function selectCard(card) {
+  document.querySelectorAll('.response-card').forEach(c => c.classList.remove('selected'));
+  card.classList.add('selected');
+}
+
+function findNick(users, id) {
+  if (!users || id == null) return '';
+  const u = users.find(u => String(u.id) === String(id));
+  return u ? u.nick_name : '';
+}
+
+// 給試算表用的完整日期：2026/12/02 23:25（使用者電腦的時區）
+function formatDateTime(isoString) {
+  if (!isoString) return '';
+  const d = new Date(isoString);
+  if (isNaN(d)) return '';
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
 function formatTime(isoString) {
