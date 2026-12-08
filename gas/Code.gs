@@ -10,6 +10,10 @@
 //     { groupName, site, bookName, coverUrl, productUrl, jpyPrice, groupPrice, quantity, note },
 //     ...
 //   ],
+//   registrations: [   // 開團模式才有：一本書（items[0]）、好幾位喊單的人，登記表每人一行
+//     { account, quantity, orderDate, note },
+//     ...
+//   ],
 //   shipping: [   // 虎穴以外的運費（每家店一筆），只寫進「登記表」
 //     { bookName: '運費（Booth りりねさんち。）', groupName: '已下單', quantity: 1, price: 85 },
 //     ...
@@ -75,16 +79,32 @@ function doPost(e) {
       };
     });
 
-    var regRows = items.map(function (it) {
-      return {
-        account: data.account || '',
-        bookName: it.bookName || '',
-        groupName: it.groupName || '已下單',
-        quantity: toNumber(it.quantity),
-        note: it.note || '',
-        orderDate: data.orderDate || ''
-      };
-    });
+    var regRows;
+    if (data.registrations && data.registrations.length) {
+      // 開團模式：一本書、好幾位喊單的人 → 登記表每個人一行（書名、團名都用那本書的）
+      var book = items[0];
+      regRows = data.registrations.map(function (r) {
+        return {
+          account: r.account || '',
+          bookName: book.bookName || '',
+          groupName: book.groupName || '已下單',
+          quantity: toNumber(r.quantity) || 1,
+          note: r.note || '',
+          orderDate: r.orderDate || ''
+        };
+      });
+    } else {
+      regRows = items.map(function (it) {
+        return {
+          account: data.account || '',
+          bookName: it.bookName || '',
+          groupName: it.groupName || '已下單',
+          quantity: toNumber(it.quantity),
+          note: it.note || '',
+          orderDate: data.orderDate || ''
+        };
+      });
+    }
     shipping.forEach(function (s) {
       regRows.push({
         account: data.account || '',
@@ -100,7 +120,7 @@ function doPost(e) {
     writeRows(bookSheet, bookCols, bookRows);
     writeRows(regSheet, regCols, regRows);
 
-    return json({ status: 'ok', count: items.length, shipping: shipping.length });
+    return json({ status: 'ok', count: items.length, registrations: regRows.length, shipping: shipping.length });
 
   } catch (err) {
     return json({ status: 'error', message: err.toString() });

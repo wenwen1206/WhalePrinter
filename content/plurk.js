@@ -180,6 +180,8 @@
       type: 'IMPORT_ENTRY',
       data: {
         pageUrl,
+        isMain,                                   // 噗首 or 留言（開團模式要分開處理）
+        rid: isMain ? '' : String(container.dataset.rid || ''),
         account,
         orderDate: formatDateTime(posted),
         contentRaw,

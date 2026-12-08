@@ -8,7 +8,8 @@ const KIND_TO_FIELD = { qty: 'quantity', jpy: 'jpyPrice', twd: 'groupPrice' };
 let draft = blankDraft();
 let products = [];
 let activeIndex = 0;
-let lastFocusKey = null; // { fixed: 'account' } 或 { index: 0, field: 'jpyPrice' }
+let lastFocusKey = null; // { fixed: 'account' } 或 { index: 0, field: 'jpyPrice' } 或 { buyer: 'key', field: 'quantity' }
+let mode = 'normal';     // 'normal' 一般（一則留言 = 一位客人好幾本）/ 'group' 開團（一本書 = 好幾位客人）
 
 // 釘選功能：原本的視窗（host）會開一個子母畫面視窗，裡面用 iframe 再載入一次這個頁面（?pip=1）
 // 兩邊都在跑這支 script，用 INSTANCE 分辨「這次存檔是不是我自己存的」
@@ -40,6 +41,15 @@ async function init() {
     document.querySelector(`.item[data-index="${activeIndex}"]`)?.scrollIntoView({ behavior: 'smooth' });
   });
 
+  document.getElementById('btn-mode').addEventListener('click', () => setMode(mode === 'group' ? 'normal' : 'group', true));
+  document.getElementById('btn-add-buyer').addEventListener('click', () => {
+    const b = blankBuyer();
+    draft.buyers.push(b);
+    renderBuyers();
+    saveDraft();
+    focusBuyer(b.key, 'account');
+  });
+
   // 固定區輸入
   document.querySelectorAll('[data-fixed]').forEach(el => {
     el.addEventListener('input', () => {
@@ -49,8 +59,9 @@ async function init() {
     el.addEventListener('focus', () => { lastFocusKey = { fixed: el.dataset.fixed }; });
   });
 
-  const data = await store.get(['draft', 'currentProducts', 'gasEndpoint', 'fetchResults']);
+  const data = await store.get(['draft', 'currentProducts', 'gasEndpoint', 'fetchResults', 'importMode']);
   if (data.gasEndpoint) document.getElementById('gas-endpoint').value = data.gasEndpoint;
+  setMode(data.importMode === 'group' ? 'group' : 'normal');
   if (data.draft) draft = normalizeDraft(data.draft);
   products = data.currentProducts || [];
   applyFetchResults(data.fetchResults);
@@ -72,8 +83,12 @@ async function init() {
           draft = normalizeDraft(v);
           if (isNewImport) { activeIndex = 0; lastFocusKey = null; setStatus(''); }
           render();
+          // 開團模式從留言加了一位 → 跳到那一位，數量格先選好（直接點噗浪上的數字就會填進去）
+          if (v.by === 'bg-buyer' && v.lastBuyer) onBuyerImported(v.lastBuyer);
         }
       }
+
+      if (changes.importMode) setMode(changes.importMode.newValue === 'group' ? 'group' : 'normal');
 
       if (changes.currentProducts) {
         const before = products;
@@ -193,7 +208,12 @@ function showNum(n) {
 }
 
 function blankDraft() {
-  return { account: '', plurkUrl: '', orderDate: '', sourceText: '', urls: [], items: [blankItem()], shipping: {} };
+  return { account: '', plurkUrl: '', orderDate: '', sourceText: '', urls: [], items: [blankItem()], shipping: {}, buyers: [] };
+}
+
+// 開團模式的喊單名單：一個人一行（rid = 噗浪留言 id，避免同一則留言重複匯入）
+function blankBuyer() {
+  return { key: newKey(), rid: '', account: '', quantity: '1', orderDate: '', note: '' };
 }
 
 function normalizeDraft(d) {
@@ -202,7 +222,93 @@ function normalizeDraft(d) {
   out.items.forEach(it => { if (!it.key) it.key = newKey(); });
   out.urls = d.urls || [];
   out.shipping = d.shipping || {};
+  out.buyers = (Array.isArray(d.buyers) ? d.buyers : []).map(b => ({ ...blankBuyer(), ...b }));
+  delete out.lastBuyer;
   return out;
+}
+
+// ============ 一般 / 開團模式 ============
+// 模式存在 importMode（不放在 draft 裡，送出清空後還是同一個模式；background 匯入時也看這個）
+
+function setMode(next, save = false) {
+  mode = next;
+  document.body.classList.toggle('group-mode', mode === 'group');
+  const btn = document.getElementById('btn-mode');
+  btn.textContent = mode === 'group' ? '開團模式' : '一般模式';
+  btn.classList.toggle('group', mode === 'group');
+  if (save) {
+    store.set({ importMode: mode });
+    setStatus(mode === 'group'
+      ? '開團模式：噗首按「匯入」帶入那本書，留言按「匯入」加一位喊單的人'
+      : '一般模式：一則留言 = 一位客人');
+  }
+  if (lastFocusKey?.buyer && mode !== 'group') lastFocusKey = null;
+  render();
+}
+
+function renderBuyers() {
+  const list = document.getElementById('buyers-list');
+  const tpl = document.getElementById('buyer-template');
+  list.innerHTML = '';
+  draft.buyers.forEach((b, i) => {
+    const row = tpl.content.firstElementChild.cloneNode(true);
+    row.dataset.key = b.key;
+    row.querySelector('.buyer-num').textContent = i + 1;
+    row.querySelectorAll('[data-bfield]').forEach(el => {
+      const field = el.dataset.bfield;
+      el.value = b[field] ?? '';
+      el.addEventListener('input', () => {
+        b[field] = el.value;
+        saveDraft();
+        if (field === 'quantity') updateBuyersCount();
+      });
+      el.addEventListener('focus', () => { lastFocusKey = { buyer: b.key, field }; });
+    });
+    row.querySelector('.buyer-remove').addEventListener('click', () => {
+      draft.buyers = draft.buyers.filter(x => x.key !== b.key);
+      if (lastFocusKey?.buyer === b.key) lastFocusKey = null;
+      renderBuyers();
+      saveDraft();
+    });
+    list.appendChild(row);
+  });
+  updateBuyersCount();
+}
+
+function updateBuyersCount() {
+  const people = draft.buyers.filter(b => b.account.trim());
+  const total = people.reduce((s, b) => s + (toInt(b.quantity) || 0), 0);
+  document.getElementById('buyers-count').textContent = draft.buyers.length ? `${people.length} 人，共 ${total} 本` : '';
+}
+
+function focusBuyer(key, field) {
+  const row = document.querySelector(`.buyer-row[data-key="${key}"]`);
+  const el = row?.querySelector(`[data-bfield="${field}"]`);
+  if (!el) return;
+  row.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  lastFocusKey = { buyer: key, field };
+  el.focus({ preventScroll: true });
+  if (field === 'quantity') el.select();
+}
+
+let lastBuyerTs = 0;
+function onBuyerImported({ key, dup, ts }) {
+  if (ts === lastBuyerTs) return;
+  lastBuyerTs = ts;
+  const i = draft.buyers.findIndex(b => b.key === key);
+  if (i < 0) return;
+  const b = draft.buyers[i];
+  // 選好數量格：喊 2 本以上的，直接點噗浪留言上的「2」就會填進去
+  lastFocusKey = { buyer: key, field: 'quantity' };
+  const row = document.querySelector(`.buyer-row[data-key="${key}"]`);
+  if (row) {
+    row.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    row.classList.add('flash-row');
+    setTimeout(() => row.classList.remove('flash-row'), 800);
+  }
+  setStatus(dup
+    ? `這則留言已經匯入過了（第 ${i + 1} 位：${b.account}）`
+    : `已加入第 ${i + 1} 位：${b.account}（數量 ${b.quantity}，喊多本的話點留言上的數字）`);
 }
 
 // ============ 開團價（日幣 × 0.25，無條件進位到 5 的倍數）============
@@ -393,7 +499,9 @@ function render() {
   });
 
   const hasSource = !!draft.sourceText;
-  document.getElementById('empty-hint').classList.toggle('hidden', hasSource || !!draft.account);
+  document.getElementById('empty-hint').classList.toggle('hidden', hasSource || !!draft.account || mode === 'group');
+  document.getElementById('group-hint').classList.toggle('hidden', hasSource || draft.buyers.length > 0);
+  renderBuyers();
   document.getElementById('source-box').classList.toggle('hidden', !hasSource);
   document.getElementById('source-text').textContent = draft.sourceText || '';
 
@@ -777,8 +885,15 @@ function applyNumber({ value, kind }) {
   } else if (lastFocusKey?.ship) {
     const row = [...document.querySelectorAll('.ship-row')].find(r => r.dataset.shop === lastFocusKey.ship);
     el = row?.querySelector('.ship-quote') || null;
+  } else if (lastFocusKey?.buyer) {
+    el = document.querySelector(`.buyer-row[data-key="${lastFocusKey.buyer}"] [data-bfield="${lastFocusKey.field}"]`);
   } else if (lastFocusKey) {
     el = document.querySelector(`.item[data-index="${lastFocusKey.index}"] [data-field="${lastFocusKey.field}"]`);
+  }
+
+  // 開團模式、還沒點過欄位、是「N 本」→ 填進最後一位的數量
+  if (!el && mode === 'group' && kind === 'qty' && draft.buyers.length) {
+    el = document.querySelector(`.buyer-row[data-key="${draft.buyers[draft.buyers.length - 1].key}"] [data-bfield="quantity"]`);
   }
 
   // 還沒點過任何欄位 → 依數字種類猜（本/冊→數量、円→日幣、元→開團價）
@@ -891,7 +1006,60 @@ async function saveSettings() {
 
 // ============ 送出 / 清除 ============
 
+function itemPayload(it) {
+  return {
+    groupName: it.groupName,
+    site: it.site,
+    bookName: it.bookName.trim(),
+    coverUrl: it.coverUrl.trim(),
+    productUrl: it.productUrl.trim(),
+    jpyPrice: it.jpyPrice,
+    groupPrice: it.groupPrice,
+    quantity: it.quantity,
+    note: it.note
+  };
+}
+
+// 開團模式：本子資訊寫 1 行（那本書），登記表每位喊單的人各寫 1 行
+function buildGroupPayload() {
+  const items = draft.items.filter(it => it.bookName || it.productUrl);
+  if (!items.length) return { error: '還沒有那本書：到噗首按「匯入」，或在商品卡手動填' };
+  if (items.length > 1) return { error: `開團模式只能有一本書，現在有 ${items.length} 張商品卡，把多的刪掉` };
+  if (!items[0].bookName.trim()) return { error: '商品卡還沒有書名（登記表要用書名對到本子資訊）' };
+  const blankAcc = draft.buyers.findIndex(b => !b.account.trim() && (b.orderDate || b.note));
+  if (blankAcc >= 0) return { error: `喊單名單第 ${blankAcc + 1} 位還沒填帳號` };
+  const buyers = draft.buyers.filter(b => b.account.trim());
+  if (!buyers.length) return { error: '喊單名單還沒有人：到留言旁邊按「匯入」加進來' };
+  const badQty = buyers.findIndex(b => !(toInt(b.quantity) > 0));
+  if (badQty >= 0) return { error: `${buyers[badQty].account} 的數量不對` };
+
+  const total = buyers.reduce((s, b) => s + toInt(b.quantity), 0);
+  return {
+    label: `開團：${items[0].bookName.trim().slice(0, 20)}（${buyers.length} 人 ${total} 本）`,
+    payload: {
+      mode: 'group',
+      account: '',
+      plurkUrl: draft.plurkUrl.trim(),
+      orderDate: '',
+      shipping: [],
+      items: [itemPayload(items[0])],
+      registrations: buyers.map(b => ({
+        account: b.account.trim(),
+        quantity: b.quantity,
+        orderDate: b.orderDate.trim(),
+        note: b.note
+      }))
+    }
+  };
+}
+
 async function submit() {
+  if (mode === 'group') {
+    const g = buildGroupPayload();
+    if (g.error) return setStatus(g.error, 'error');
+    return enqueue(g.payload, g.label);
+  }
+
   const items = draft.items.filter(it => it.bookName || it.productUrl);
   if (!draft.account.trim()) return setStatus('還沒填喊單帳號', 'error');
   if (!items.length) return setStatus('至少要有一張填了書名或購買連結的商品卡', 'error');
@@ -911,28 +1079,22 @@ async function submit() {
     account: draft.account.trim(),
     plurkUrl: draft.plurkUrl.trim(),
     orderDate: draft.orderDate.trim(),
-    items: items.map(it => ({
-      groupName: it.groupName,
-      site: it.site,
-      bookName: it.bookName.trim(),
-      coverUrl: it.coverUrl.trim(),
-      productUrl: it.productUrl.trim(),
-      jpyPrice: it.jpyPrice,
-      groupPrice: it.groupPrice,
-      quantity: it.quantity,
-      note: it.note
-    }))
+    items: items.map(itemPayload)
   };
 
-  // 排進背景佇列就清空，可以直接做下一筆（實際寫入在背景一筆一筆送）
   const label = `${payload.account}（${items.length} 本${shipping.length ? `＋${shipping.length} 筆運費` : ''}）`;
+  return enqueue(payload, label);
+}
+
+// 排進背景佇列就清空，可以直接做下一筆（實際寫入在背景一筆一筆送）
+async function enqueue(payload, label) {
   const btn = document.getElementById('btn-submit');
   btn.disabled = true;
   let ok = false;
   try {
     const r = await chrome.runtime.sendMessage({
       type: 'ENQUEUE_SUBMIT',
-      data: { payload, label, draft: { ...draft, by: undefined } }
+      data: { payload, label, draft: { ...draft, by: undefined, mode } }
     });
     ok = !!r?.ok;
   } catch (e) {
@@ -994,8 +1156,11 @@ function renderQueue() {
 
 // 失敗的那筆放回小視窗。小視窗正在填別的 → 先問，不會默默蓋掉
 async function takeBackJob(job) {
-  const busy = draft.account || draft.items.some(hasContent);
-  if (busy && !confirm(`小視窗現在有填到一半的內容（${draft.account || '未填帳號'}）。\n要換成「${job.label}」嗎？目前的內容會被清掉。\n\n（想保留的話，先把目前這筆送出，再回來按「拿回來編輯」）`)) return;
+  const busy = draft.account || draft.items.some(hasContent) || draft.buyers.length;
+  if (busy && !confirm(`小視窗現在有填到一半的內容（${draft.account || (draft.buyers.length ? `喊單名單 ${draft.buyers.length} 人` : '未填帳號')}）。\n要換成「${job.label}」嗎？目前的內容會被清掉。\n\n（想保留的話，先把目前這筆送出，再回來按「拿回來編輯」）`)) return;
+  // 拿回來的是開團模式送的 → 切回開團模式（反過來也一樣）
+  const jobMode = job.draft?.mode === 'group' ? 'group' : 'normal';
+  if (jobMode !== mode) setMode(jobMode, true);
   draft = normalizeDraft(job.draft || {});
   activeIndex = 0;
   lastFocusKey = null;

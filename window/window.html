@@ -10,6 +10,7 @@
   <header>
     <h1>🐋 WhalePrinter</h1>
     <div class="header-buttons">
+      <button id="btn-mode" class="mode-toggle" title="切換「一般 / 開團」模式">一般模式</button>
       <button id="btn-pin" title="釘選在最上層">📌</button>
       <button id="btn-settings" title="設定">⚙️</button>
     </div>
@@ -51,13 +52,14 @@
     <!-- 固定區（整則委託共用） -->
     <section id="fixed-panel" class="panel">
       <div id="empty-hint" class="hint">到噗浪留言旁邊按「匯入」開始，或直接在下面手動填寫</div>
-      <label class="field">喊單帳號
+      <div id="group-hint" class="hint group-only">開團模式：噗首按「匯入」帶入那本書，每則留言按「匯入」就加一位喊單的人</div>
+      <label class="field normal-only">喊單帳號
         <input type="text" data-fixed="account" placeholder="客人的噗浪帳號">
       </label>
       <label class="field">委託/喊單噗
         <input type="text" data-fixed="plurkUrl" placeholder="https://www.plurk.com/p/...">
       </label>
-      <label class="field">下單日期
+      <label class="field normal-only">下單日期
         <input type="text" data-fixed="orderDate" placeholder="2026/12/02 23:25">
       </label>
 
@@ -75,6 +77,13 @@
       <button id="btn-add-item" class="btn-dashed">＋ 新增商品</button>
       <button id="btn-clear-items" class="btn-dashed btn-dashed-danger" title="商品卡和「抓到的商品」都清掉，帳號/噗網址/日期保留">清空所有商品卡</button>
     </div>
+
+    <!-- 開團模式：喊單名單（每個人在登記表寫一行） -->
+    <section id="buyers-panel" class="panel group-only">
+      <h2>喊單名單 <span id="buyers-count" class="sub"></span></h2>
+      <div id="buyers-list"></div>
+      <button id="btn-add-buyer" class="btn-dashed">＋ 手動新增一位</button>
+    </section>
 
     <!-- 運費（虎穴以外，每家店一筆）：含運報價 − 各本開團價 = 運費，送出時在登記表多寫一行 -->
     <section id="shipping-panel" class="panel hidden">
@@ -146,19 +155,35 @@
         <label class="field">開團價格
           <input type="text" inputmode="numeric" data-field="groupPrice" placeholder="日幣×0.25">
         </label>
-        <label class="field">數量
+        <label class="field normal-only">數量
           <input type="text" inputmode="numeric" data-field="quantity">
         </label>
       </div>
       <!-- 好幾本一起報價時：開團價先填總價，再按這裡依本數平分 -->
-      <div class="split-line hidden">
+      <div class="split-line normal-only hidden">
         <span class="split-text"></span>
         <button type="button" class="btn-split"></button>
       </div>
-      <label class="field">備註
+      <label class="field normal-only">備註
         <input type="text" data-field="note">
       </label>
     </section>
+  </template>
+
+  <template id="buyer-template">
+    <div class="buyer-row">
+      <div class="buyer-line">
+        <span class="buyer-num"></span>
+        <input type="text" data-bfield="account" placeholder="喊單帳號">
+        <input type="text" inputmode="numeric" data-bfield="quantity" class="buyer-qty" title="數量">
+        <span class="buyer-unit">本</span>
+        <button type="button" class="buyer-remove" title="刪掉這位">✕</button>
+      </div>
+      <div class="buyer-line">
+        <input type="text" data-bfield="orderDate" placeholder="喊單時間">
+        <input type="text" data-bfield="note" placeholder="備註">
+      </div>
+    </div>
   </template>
 
   <script src="window.js"></script>

@@ -1,0 +1,111 @@
+// ※ 這支不是鯨魚印表機的 Web App（Code.gs），而是放在「虎穴下單信」那份試算表的 GAS 專案裡，
+//   跟 processToranoanaOrders 同一個專案。用時間觸發每小時跑 checkToranoanaShipping。
+//   使用前：本子資訊第一列加「出貨日」欄，並把 BOOK_SS_ID 換成本子資訊試算表的 ID。
+// ===== 虎穴出貨追蹤 =====
+// 抓「發送手續完了」的信 → 依信裡每一本的「注文番号＋アイテムコード」
+// 在虎穴表填 F 出貨日、G 追蹤號碼，再到本子資訊填「出貨日」
+var TORA_SHIP_LABEL = "虎穴出貨已處理";
+var TORA_SHIP_COL = 6;      // 虎穴表 F：出貨日
+var TORA_TRACK_COL = 7;     // 虎穴表 G：追蹤號碼
+
+// 「本子資訊」那份試算表
+var BOOK_SS_ID = "貼上本子資訊試算表的ID";
+var BOOK_SHEET = "本子資訊";
+var BOOK_URL_HEADERS = ["購買連結", "商品連結"];
+var BOOK_SHIP_HEADER = "出貨日";
+
+// 試算表會把 040031350989 自動變成數字 40031350989，比對前先把開頭的 0 拿掉
+function normCode(c) { return String(c).trim().replace(/^0+/, ""); }
+
+// 從出貨信內文拆出：每一本的 {num, code}，以及追蹤號碼（可能好幾箱）
+function parseToraShipMail(body) {
+  var items = [], tracks = [], m;
+  var itemRe = /注文番号\s*[：:]\s*([A-Za-z0-9-]+)\s*アイテムコード\s*[：:]\s*([A-Za-z0-9]+)/g;
+  while ((m = itemRe.exec(body)) !== null) items.push({ num: m[1].trim(), code: normCode(m[2]) });
+  var trackRe = /伝票番号\s*[：:]\s*([0-9-]+)/g;
+  while ((m = trackRe.exec(body)) !== null) tracks.push(m[1]);
+  return { items: items, track: tracks.join("、") };
+}
+
+function checkToranoanaShipping() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(1000)) return;
+  try {
+    var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("虎穴");
+    if (!sheet || sheet.getLastRow() === 0) return;
+    var label = GmailApp.getUserLabelByName(TORA_SHIP_LABEL) || GmailApp.createLabel(TORA_SHIP_LABEL);
+
+    var threads = GmailApp.search('subject:"ご注文商品の発送手続きが完了致しました" -label:' + TORA_SHIP_LABEL, 0, 10);
+    if (!threads.length) return;
+
+    // 虎穴表：「注文番号|アイテムコード」→ 還沒標出貨的列號
+    var data = sheet.getRange(1, 1, sheet.getLastRow(), TORA_TRACK_COL).getValues();
+    var rowsByKey = {}, known = {};
+    data.forEach(function (r, i) {
+      if (!r[0]) return;
+      var key = String(r[0]).trim() + "|" + normCode(r[1]);
+      known[key] = true;
+      if (r[TORA_SHIP_COL - 1]) return; // 已經標過出貨
+      (rowsByKey[key] = rowsByKey[key] || []).push(i + 1);
+    });
+
+    var tz = Session.getScriptTimeZone();
+    var shipped = [], missing = [];
+    threads.forEach(function (thread) {
+      thread.getMessages().forEach(function (msg) {
+        var mail = parseToraShipMail(msg.getPlainBody());
+        var date = Utilities.formatDate(msg.getDate(), tz, "yyyy/MM/dd");
+        mail.items.forEach(function (it) {
+          var key = it.num + "|" + it.code;
+          var rows = rowsByKey[key];
+          if (!rows || !rows.length) {
+            if (!known[key]) missing.push(it.num + " " + it.code);
+            return;
+          }
+          var row = rows.shift();
+          sheet.getRange(row, TORA_SHIP_COL, 1, 2).setValues([[date, mail.track]]);
+          shipped.push({ code: it.code, date: date });
+        });
+      });
+    });
+
+    var marked = markBookShipped(shipped);
+    threads.forEach(function (thread) { thread.addLabel(label); }); // 寫完才貼標籤
+    Logger.log("出貨信 " + threads.length + " 封：虎穴表標了 " + shipped.length + " 本，本子資訊標了 " + marked + " 列");
+    if (missing.length) Logger.log("虎穴表裡找不到（可能下單信沒抓到）：\n" + missing.join("\n"));
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// 到本子資訊，用購買連結裡的號碼找對應的列，填出貨日
+function markBookShipped(shipped) {
+  if (!shipped.length) return 0;
+  var sheet = SpreadsheetApp.openById(BOOK_SS_ID).getSheetByName(BOOK_SHEET);
+  var last = sheet.getLastRow();
+  if (last < 2) return 0;
+
+  var head = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0]
+    .map(function (h) { return String(h).trim(); });
+  var urlCol = -1;
+  BOOK_URL_HEADERS.forEach(function (h) { if (urlCol < 0) urlCol = head.indexOf(h); });
+  var shipCol = head.indexOf(BOOK_SHIP_HEADER);
+  if (urlCol < 0 || shipCol < 0) throw new Error("本子資訊找不到「購買連結」或「出貨日」欄");
+
+  var urls = sheet.getRange(2, urlCol + 1, last - 1, 1).getValues();
+  var ships = sheet.getRange(2, shipCol + 1, last - 1, 1).getValues();
+  var marked = 0;
+  shipped.forEach(function (s) {
+    for (var i = 0; i < urls.length; i++) {
+      if (ships[i][0]) continue;
+      var m = String(urls[i][0]).match(/toranoana\.jp\/.*?item\/(\d+)/);
+      if (m && normCode(m[1]) === s.code) {
+        ships[i][0] = s.date;
+        sheet.getRange(i + 2, shipCol + 1).setValue(s.date);
+        marked++;
+        return; // 一本只標一列（最早那筆還沒出貨的）
+      }
+    }
+  });
+  return marked;
+}

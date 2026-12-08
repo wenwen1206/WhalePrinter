@@ -138,7 +138,34 @@ function emptyItem(overrides = {}) {
 }
 
 // 噗浪頁面按「匯入」→ 用這則留言建立新的草稿，然後在背景抓每個網址
+// 開團模式：噗首 = 那一本書；留言 = 加一位喊單的人（帳號、數量、喊單時間）
 async function handleImport(entry) {
+  const { importMode } = await chrome.storage.local.get('importMode');
+  if (importMode === 'group' && !entry.isMain) return addBuyer(entry);
+  return importProducts(entry, importMode === 'group');
+}
+
+// 開團模式：留言 → 加進喊單名單（同一則留言不會重複加）
+async function addBuyer(entry) {
+  const { draft } = await chrome.storage.local.get('draft');
+  const d = draft || { account: '', plurkUrl: '', orderDate: '', sourceText: '', urls: [], items: [emptyItem()] };
+  const buyers = Array.isArray(d.buyers) ? d.buyers : [];
+
+  let key;
+  const dup = entry.rid && buyers.find(b => b.rid === entry.rid);
+  if (dup) key = dup.key;
+  else {
+    key = newKey();
+    buyers.push({ key, rid: entry.rid || '', account: entry.account || '', quantity: '1', orderDate: entry.orderDate || '', note: '' });
+  }
+
+  await chrome.storage.local.set({
+    draft: { ...d, plurkUrl: d.plurkUrl || entry.pageUrl || '', buyers, lastBuyer: { key, dup: !!dup, ts: Date.now() }, by: 'bg-buyer' }
+  });
+  await ensureWindowOpen();
+}
+
+async function importProducts(entry, groupMode) {
   const { currentProducts = [] } = await chrome.storage.local.get('currentProducts');
 
   // 每個網址一張商品卡；之前已經在商品頁抓過的直接帶入，其他的丟去背景抓
@@ -159,14 +186,22 @@ async function handleImport(entry) {
   });
   if (!items.length) items.push(emptyItem());
 
+  // 開團模式重新匯入同一個噗首 → 已經加進來的喊單名單留著；換了別的噗就重來
+  let buyers = [];
+  if (groupMode) {
+    const { draft: old } = await chrome.storage.local.get('draft');
+    if (old?.plurkUrl === entry.pageUrl && Array.isArray(old.buyers)) buyers = old.buyers;
+  }
+
   await chrome.storage.local.set({
     draft: {
-      account: entry.account || '',
+      account: groupMode ? '' : (entry.account || ''),
       plurkUrl: entry.pageUrl || '',
-      orderDate: entry.orderDate || '',
+      orderDate: groupMode ? '' : (entry.orderDate || ''),
       sourceText: entry.contentRaw || '',
       urls: entry.urls || [],
       items,
+      buyers,
       by: 'bg'
     },
     fetchResults: {}

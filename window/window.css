@@ -432,3 +432,28 @@ button { font-family: inherit; }
 .queue-buttons { display: flex; gap: 6px; }
 .queue-buttons button { font-size: 11px; padding: 3px 8px; border: 1px solid var(--line); background: #fff; border-radius: 4px; cursor: pointer; }
 .queue-buttons button:hover { background: var(--blue-soft); }
+
+/* ---- 一般 / 開團模式 ---- */
+header .mode-toggle { font-size: 12px; color: #fff; border: 1px solid rgba(255,255,255,0.5); padding: 2px 8px; margin-right: 4px; }
+header .mode-toggle.group { background: #fbbc04; border-color: #fbbc04; color: #3c2a00; font-weight: 600; }
+body.group-mode .normal-only, body.group-mode #shipping-panel { display: none !important; }
+body:not(.group-mode) .group-only { display: none !important; }
+body.group-mode #fixed-panel { border-left-color: #fbbc04; }
+
+/* 喊單名單 */
+#buyers-panel { border-left: 3px solid #fbbc04; }
+.buyer-row { padding: 6px 0; }
+.buyer-row + .buyer-row { border-top: 1px dashed var(--line); }
+.buyer-row.flash-row { background: var(--amber-bg); }
+.buyer-line { display: flex; gap: 6px; align-items: center; }
+.buyer-line + .buyer-line { margin-top: 4px; padding-left: 22px; }
+.buyer-line input { flex: 1; min-width: 0; padding: 4px 7px; border: 1px solid #d6d6d6; border-radius: 6px; font-size: 13px; font-family: inherit; color: var(--text); }
+.buyer-line input:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 2px var(--blue-soft); }
+.buyer-line input.flash { background: var(--amber-bg); }
+.buyer-line input.buyer-qty { flex: 0 0 44px; text-align: center; }
+.buyer-num { flex: 0 0 16px; font-size: 11px; color: var(--muted); text-align: right; }
+.buyer-unit { font-size: 12px; color: var(--muted); }
+.buyer-remove { border: none; background: none; color: var(--muted); cursor: pointer; font-size: 12px; padding: 2px 4px; }
+.buyer-remove:hover { color: var(--red); }
+#buyers-list:empty::before { content: '還沒有人，到留言旁邊按「匯入」加進來'; display: block; color: var(--muted); font-size: 12px; padding: 4px 0 8px; }
+#btn-add-buyer { margin-top: 6px; }
