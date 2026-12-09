@@ -73,7 +73,7 @@ function checkMelonShipping() {
       });
     });
 
-    var notFound = markBookShippedByName(shipped);
+    var notFound = markBookShippedByName(shipped, /melonbooks\.co\.jp/);
     rememberShipMessages("melonShipDone", mails, label); // 寫完才記成處理過
     Logger.log("出貨信 " + mails.length + " 封：蜜瓜表標了 " + shipped.length + " 本，本子資訊標了 " + (shipped.length - notFound.length) + " 列");
     if (missing.length) Logger.log("蜜瓜表裡找不到（可能下單信沒抓到）：\n" + missing.join("\n"));
@@ -83,9 +83,31 @@ function checkMelonShipping() {
   }
 }
 
-// 到本子資訊，在「購買連結是蜜瓜」的列裡用書名比對，填出貨日；回傳對不到的書名
-// 先找書名完全一樣的；找不到再放寬（例如本子資訊書名後面多了【特典】）
-function markBookShippedByName(shipped) {
+// 書名像不像：10 完全一樣、5 開頭一樣（後面多了【特典】之類）、3 中間包含、0 不像
+// ⚠ 開頭一樣但後面接數字的不算（「Dr.X」不能配到「Dr.X 2」）
+function nameScore(have, want) {
+  if (!have || !want) return 0;
+  if (have === want) return 10;
+  var short = have.length < want.length ? have : want;
+  var long = short === have ? want : have;
+  if (short.length >= 2 && long.indexOf(short) === 0 && !/^\d/.test(long.slice(short.length))) return 5;
+  if (short.length >= 4 && long.indexOf(short) >= 0) return 3;
+  return 0;
+}
+
+// 拿掉書名最後的 [サークル名] / (バリエーション)，比對時兩種寫法都試
+function stripTail(s) {
+  return String(s).normalize("NFKC").replace(/\s*(\[[^\]]*\]|\([^)]*\))\s*$/, "");
+}
+function nameKeys(s) {
+  var a = normName(s), b = normName(stripTail(s));
+  return a === b ? [a] : [a, b];
+}
+
+// 到本子資訊，在「購買連結符合 urlRe」的列裡用書名比對，填出貨日；回傳對不到的書名
+// 每本挑分數最高的列（同分取最上面那列）。shipped 可以帶 shop / shopHost，店名也對得上的加分
+function markBookShippedByName(shipped, urlRe) {
+  urlRe = urlRe || /melonbooks\.co\.jp/;
   if (!shipped.length) return [];
   var sheet = SpreadsheetApp.openById(BOOK_SS_ID).getSheetByName(BOOK_SHEET);
   var last = sheet.getLastRow();
@@ -106,28 +128,26 @@ function markBookShippedByName(shipped) {
   var notFound = [];
 
   shipped.forEach(function (s) {
-    var want = normName(s.name);
-    function find(loose) {
-      for (var i = 0; i < urls.length; i++) {
-        if (ships[i][0] || !/melonbooks\.co\.jp/.test(String(urls[i][0]))) continue;
-        var have = normName(names[i][0]);
-        if (!have) continue;
-        if (have === want) return i;
-        if (loose) {
-          var short = have.length < want.length ? have : want;
-          var long = short === have ? want : have;
-          // 開頭一樣（後面多了【特典】之類）：短到 2 個字也算；其他位置包含：至少 4 個字才算，避免亂配
-          if (short.length >= 2 && long.indexOf(short) === 0) return i;
-          if (short.length >= 4 && long.indexOf(short) >= 0) return i;
-        }
+    var wants = nameKeys(s.name);
+    var shop = s.shop ? normName(s.shop) : "";
+    var best = -1, bestScore = 0;
+    for (var i = 0; i < urls.length; i++) {
+      var url = String(urls[i][0]);
+      if (ships[i][0] || !urlRe.test(url)) continue;
+      var haves = nameKeys(names[i][0]);
+      var score = 0;
+      haves.forEach(function (h) { wants.forEach(function (w) { score = Math.max(score, nameScore(h, w)); }); });
+      if (!score) continue;
+      if (s.shopHost && url.indexOf(s.shopHost) >= 0) score += 2;          // 連結是同一家店
+      else if (shop) {
+        var circle = String(names[i][0]).normalize("NFKC").match(/\[([^\]]*)\]\s*$/);
+        if (circle && normName(circle[1]) === shop) score += 2;            // 書名後的 [サークル名] 是同一家
       }
-      return -1;
+      if (score > bestScore) { best = i; bestScore = score; }
     }
-    var i = find(false);
-    if (i < 0) i = find(true);
-    if (i < 0) { notFound.push(s.name); return; }
-    ships[i][0] = s.date;
-    sheet.getRange(i + 2, shipCol + 1).setValue(s.date);
+    if (best < 0) { notFound.push(s.name); return; }
+    ships[best][0] = s.date;
+    sheet.getRange(best + 2, shipCol + 1).setValue(s.date);
   });
   return notFound;
 }
