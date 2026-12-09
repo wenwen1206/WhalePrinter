@@ -14,6 +14,35 @@ var BOOK_SHEET = "本子資訊";
 var BOOK_URL_HEADERS = ["購買連結", "商品連結"];
 var BOOK_SHIP_HEADER = "出貨日";
 
+// 出貨信只看最近幾天的（虎穴、蜜瓜共用）
+var SHIP_SEARCH_DAYS = 60;
+
+// ---- 防摺疊 ----
+// Gmail 會把主旨一樣的信摺成同一串。新的出貨信掉進「已經貼過標籤」的那串時，
+// 用 -label: 排除會連新信一起被跳過。所以不靠標籤判斷，改成：
+// 搜最近 SHIP_SEARCH_DAYS 天的出貨信，一封一封看，用「信件 ID」記住哪些處理過。
+// （標籤還是會貼，只是方便你在 Gmail 裡看，不拿來判斷）
+function newShipMessages(subject, propKey) {
+  var done = {};
+  JSON.parse(PropertiesService.getScriptProperties().getProperty(propKey) || "[]")
+    .forEach(function (id) { done[id] = true; });
+  var out = [];
+  GmailApp.search('subject:"' + subject + '" newer_than:' + SHIP_SEARCH_DAYS + 'd', 0, 100)
+    .forEach(function (thread) {
+      thread.getMessages().forEach(function (msg) {
+        if (!done[msg.getId()]) out.push({ thread: thread, msg: msg });
+      });
+    });
+  return out;
+}
+
+function rememberShipMessages(propKey, list, label) {
+  var props = PropertiesService.getScriptProperties();
+  var ids = JSON.parse(props.getProperty(propKey) || "[]");
+  list.forEach(function (x) { ids.push(x.msg.getId()); x.thread.addLabel(label); });
+  props.setProperty(propKey, JSON.stringify(ids.slice(-400))); // 只留最近 400 封，不會超過容量
+}
+
 // 試算表會把 040031350989 自動變成數字 40031350989，比對前先把開頭的 0 拿掉
 function normCode(c) { return String(c).trim().replace(/^0+/, ""); }
 
@@ -33,10 +62,10 @@ function checkToranoanaShipping() {
   try {
     var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("虎穴");
     if (!sheet || sheet.getLastRow() === 0) return;
-    var label = GmailApp.getUserLabelByName(TORA_SHIP_LABEL) || GmailApp.createLabel(TORA_SHIP_LABEL);
 
-    var threads = GmailApp.search('subject:"ご注文商品の発送手続きが完了致しました" -label:' + TORA_SHIP_LABEL, 0, 10);
-    if (!threads.length) return;
+    var mails = newShipMessages("ご注文商品の発送手続きが完了致しました", "toraShipDone");
+    if (!mails.length) return;
+    var label = GmailApp.getUserLabelByName(TORA_SHIP_LABEL) || GmailApp.createLabel(TORA_SHIP_LABEL);
 
     // 虎穴表：「注文番号|アイテムコード」→ 還沒標出貨的列號
     var data = sheet.getRange(1, 1, sheet.getLastRow(), TORA_TRACK_COL).getValues();
@@ -51,27 +80,24 @@ function checkToranoanaShipping() {
 
     var tz = Session.getScriptTimeZone();
     var shipped = [], missing = [];
-    threads.forEach(function (thread) {
-      thread.getMessages().forEach(function (msg) {
-        var mail = parseToraShipMail(msg.getPlainBody());
-        var date = Utilities.formatDate(msg.getDate(), tz, "yyyy/MM/dd");
-        mail.items.forEach(function (it) {
-          var key = it.num + "|" + it.code;
-          var rows = rowsByKey[key];
-          if (!rows || !rows.length) {
-            if (!known[key]) missing.push(it.num + " " + it.code);
-            return;
-          }
-          var row = rows.shift();
-          sheet.getRange(row, TORA_SHIP_COL, 1, 2).setValues([[date, mail.track]]);
-          shipped.push({ code: it.code, date: date });
-        });
+    mails.forEach(function (x) {
+      var mail = parseToraShipMail(x.msg.getPlainBody());
+      var date = Utilities.formatDate(x.msg.getDate(), tz, "yyyy/MM/dd");
+      mail.items.forEach(function (it) {
+        var key = it.num + "|" + it.code;
+        var rows = rowsByKey[key];
+        if (!rows || !rows.length) {
+          if (!known[key]) missing.push(it.num + " " + it.code);
+          return;
+        }
+        sheet.getRange(rows.shift(), TORA_SHIP_COL, 1, 2).setValues([[date, mail.track]]);
+        shipped.push({ code: it.code, date: date });
       });
     });
 
     var marked = markBookShipped(shipped);
-    threads.forEach(function (thread) { thread.addLabel(label); }); // 寫完才貼標籤
-    Logger.log("出貨信 " + threads.length + " 封：虎穴表標了 " + shipped.length + " 本，本子資訊標了 " + marked + " 列");
+    rememberShipMessages("toraShipDone", mails, label); // 寫完才記成處理過
+    Logger.log("出貨信 " + mails.length + " 封：虎穴表標了 " + shipped.length + " 本，本子資訊標了 " + marked + " 列");
     if (missing.length) Logger.log("虎穴表裡找不到（可能下單信沒抓到）：\n" + missing.join("\n"));
   } finally {
     lock.releaseLock();
