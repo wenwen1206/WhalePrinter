@@ -17,7 +17,8 @@ async function init() {
   });
 
   // 載入已儲存的設定
-  const config = await chrome.storage.local.get('gasEndpoint');
+  const config = await chrome.storage.local.get(['gasEndpoint', 'gasSecret']);
+  if (config.gasSecret) document.getElementById('gas-secret').value = config.gasSecret;
   if (config.gasEndpoint) {
     document.getElementById('gas-endpoint').value = config.gasEndpoint;
   }
@@ -41,7 +42,8 @@ function toggleSettings() {
 
 async function saveSettings() {
   const endpoint = document.getElementById('gas-endpoint').value.trim();
-  await chrome.storage.local.set({ gasEndpoint: endpoint });
+  const secret = document.getElementById('gas-secret').value.trim();
+  await chrome.storage.local.set({ gasEndpoint: endpoint, gasSecret: secret });
   toggleSettings();
 }
 

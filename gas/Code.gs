@@ -21,6 +21,10 @@
 // }
 // 每個 item 在「本子資訊」和「登記表」各寫一行；運費只在「登記表」寫一行。
 //
+// 暗號：外掛送來的 data.secret 要等於指令碼屬性 WP_SECRET（Apps Script → 專案設定 → 指令碼屬性）。
+//   WP_SECRET 還沒設的時候照舊全收（過渡用），設了之後對不上就拒收、什麼都不寫。
+//   暗號本身不要寫進這個檔案，這份程式碼在公開 repo。
+//
 // ⚠ 照第 1 列的標題找欄位寫入，只寫下面列到的欄位，其他欄（公式）完全不碰。
 //   標題名稱對不上的話會回報錯誤，並列出試算表裡實際的標題。
 
@@ -51,6 +55,11 @@ function doPost(e) {
     lock.waitLock(10000); // 避免兩次送出同時寫入時行數錯亂
 
     var data = JSON.parse(e.postData.contents);
+
+    var expected = PropertiesService.getScriptProperties().getProperty('WP_SECRET');
+    if (expected && String(data.secret || '') !== expected) {
+      return json({ status: 'error', message: '暗號不對：外掛設定的暗號要跟 Apps Script 指令碼屬性 WP_SECRET 一模一樣' });
+    }
     var items = data.items || [];
     var shipping = data.shipping || [];
     if (!items.length) throw new Error('沒有商品資料');

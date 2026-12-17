@@ -508,8 +508,9 @@ async function enqueueSubmit({ payload, draft, label }) {
 })();
 
 async function submitToSheet(data) {
-  const config = await chrome.storage.local.get('gasEndpoint');
+  const config = await chrome.storage.local.get(['gasEndpoint', 'gasSecret']);
   const endpoint = config.gasEndpoint;
+  const secret = config.gasSecret || '';
   if (!endpoint) {
     return { success: false, error: 'GAS endpoint 尚未設定（右上角 ⚙️）' };
   }
@@ -521,7 +522,8 @@ async function submitToSheet(data) {
       method: 'POST',
       // text/plain 避免 CORS 預檢；GAS 一樣用 e.postData.contents 讀
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(data),
+      // 暗號跟資料一起送，GAS 那邊比對指令碼屬性 WP_SECRET
+      body: JSON.stringify({ ...data, secret }),
       signal: ctrl.signal
     });
     const text = await res.text();

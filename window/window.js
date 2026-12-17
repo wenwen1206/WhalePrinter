@@ -59,8 +59,9 @@ async function init() {
     el.addEventListener('focus', () => { lastFocusKey = { fixed: el.dataset.fixed }; });
   });
 
-  const data = await store.get(['draft', 'currentProducts', 'gasEndpoint', 'fetchResults', 'importMode']);
+  const data = await store.get(['draft', 'currentProducts', 'gasEndpoint', 'gasSecret', 'fetchResults', 'importMode']);
   if (data.gasEndpoint) document.getElementById('gas-endpoint').value = data.gasEndpoint;
+  if (data.gasSecret) document.getElementById('gas-secret').value = data.gasSecret;
   setMode(data.importMode === 'group' ? 'group' : 'normal');
   if (data.draft) draft = normalizeDraft(data.draft);
   products = data.currentProducts || [];
@@ -999,7 +1000,8 @@ function toggleSettings() {
 
 async function saveSettings() {
   const endpoint = document.getElementById('gas-endpoint').value.trim();
-  await store.set({ gasEndpoint: endpoint });
+  const secret = document.getElementById('gas-secret').value.trim();
+  await store.set({ gasEndpoint: endpoint, gasSecret: secret });
   toggleSettings();
   setStatus('設定已儲存', 'success');
 }
