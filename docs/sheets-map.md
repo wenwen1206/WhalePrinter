@@ -89,6 +89,7 @@ ORD bound project ("訂單處理", formerly 未命名的專案). Files: ALLURN, 
   Dedupe by Gmail message IDs in script properties (toraShipDone, melonShipDone, boothShipDone, mandarakeShipDone) + labels "XX出貨已處理". SHIP_SEARCH_DAYS 60.
 - addMissingCheckboxes: CHECK_COLS 虎穴 8, 蜜瓜 7, BOOTH 7, まんだらけ 8 (駿河屋 not listed in repo copy; bound 未確認). Moving the 運匠已登記 col requires editing this.
 DOU bound project: Code.gs Web App (doPost from Chrome extension WhalePrinter; testConnection). Header-name based, see 本子資訊/登記表.
+- Passphrase (repo 583231e, 2026-12-17): extension sends `secret` (stored in Chrome storage `gasSecret`, never in repo); doPost rejects if Script Property WP_SECRET is set and differs. WP_SECRET unset = accepts all (transition). Whether her live Apps Script has this code / WP_SECRET set: 未確認 until she confirms.
 Other Apps Script projects (exist, links 未確認): 出貨管理系統, 自動發信, MyShip自動貼單機, 物流追蹤系統, 自動重量系統, 噗浪自動填入系統, 噗浪留言分析系統, 問問的代購工具, wennabuy, 計數器, 排球少年徽章代購(+網頁 web app), 同人開團資料-1019, 同人開團登記表2.0版, 同人開團資料原始檔, 列印用, 訂單表, 問問你要不要買2025, 測試用跟團查詢表, 跟團查詢表, Claude Usage.
 
 ## Non-sheet readers
