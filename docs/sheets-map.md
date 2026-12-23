@@ -21,10 +21,11 @@ DOU 發送內容(新)2612- --IMPORTRANGE--> SHIP 物品 B:D (filtered by 物品!
 SHIP 國際運換算器 D,I --IMPORTRANGE--> DOU 本子資訊 P (平均國際運) --> K --> 登記表 F
 MYS 訂單表 --IMPORTRANGE--> DOU 賣貨便監視 --> 登記表 P:S (by KEY 團名@帳號)
 ORD 待登記 (FILTER) --> read by routine 運匠待登記提醒 (trig_01ECagAaBnuFmwqFbachBX6z)
+ORD 虎穴 A:F / 蜜瓜 A:E / BOOTH A:E --IMPORTRANGE (inside one formula)--> DOU 核對 A1 <-- DOU 登記表 B,C,D,H,M
 ```
 
 ## ORD 訂單處理
-Tabs: 虎穴 | 蜜瓜 | BOOTH | まんだらけ | 駿河屋 | 待登記
+Tabs: 虎穴 | 蜜瓜 | BOOTH | まんだらけ | 駿河屋 | 待登記  (old rows archived monthly to ARC xx歸檔, see "ORD 訂單處理 archive")
 Columns (row 1 headers partly blank on 虎穴/蜜瓜/BOOTH):
 - 虎穴: A注文番号 B商品code C品名 D數量 E金額(line total) F出貨日 G追蹤號碼 H運匠已登記(checkbox)
 - 蜜瓜, BOOTH: A注文番号 B品名 C數量 D金額 E出貨日 F追蹤 G運匠已登記
@@ -37,7 +38,7 @@ Read by others:
 GAS writers: see GAS section. All by fixed column numbers.
 
 ## DOU 同人開團資料
-Visible: 本子資訊 | 登記表 | 發送內容(新)2612- | EMAIL | 發送狀況 | 自動計算價格 | 信箱 | 到貨統計 | 雜費 | 委託數量 | 公告 | 計數器 | 賣貨便監視
+Visible: 本子資訊 | 登記表 | 發送內容(新)2612- | EMAIL | 發送狀況 | 自動計算價格 | 信箱 | 到貨統計 | 雜費 | 委託數量 | 公告 | 計數器 | 賣貨便監視 | 核對 (added 2026-12-20, last tab)
 Hidden: 發送內容 | 虎穴訂單 | 蜜瓜訂單 | BOOTH訂單 | 喊單本數 | 工作表23 | 歸檔 | 下單資料 | 工作表14 | 目前下單中書籍 | 報價單
 
 本子資訊 (one row per book; key = F 名稱, matched by exact name everywhere):
@@ -53,7 +54,7 @@ A喊單帳號 B書名 C團名(status: 已下單/蹲入荷中/團名 like 2512團
 - Appended by Code.gs by header: 喊單帳號 書名 團名 數量 備註 下單日期 (+價格 for 運費 rows).
 - Read by: 本子資訊 A; 到貨統計 (A,C,D); 委託數量 (M); 自動計算價格 (A,C,E,F,H; selector O4=團名); 喊單本數 (B,C,D); 目前下單中書籍 (B,C,D); 計數器 (A,D).
 
-發送內容(新)2612- (current shipment table, she appends rows; 44 rows):
+發送內容(新)2612- (current shipment table, she appends rows; 124 rows; batch 2612 in rows 2-117, I cover formula filled to row 124 — extend when appending):
 A運回批次 B追蹤號碼 C商店 D下單帳號 E名稱 F數量 G重量(she fills) H附註 I封面圖=XLOOKUP(E,本子資訊F,E) (per-row formula, fill down)
 - Read by SHIP 物品!B1 IMPORTRANGE(A2:G), filter A = 物品!K2. Uses col positions 1,5,6,7 => don't insert/move cols A:G.
 - NOT read by 發送狀況 or 喊單本數 (they read old 發送內容).
@@ -62,6 +63,14 @@ A運回批次 B追蹤號碼 C商店 D下單帳號 E名稱 F數量 G重量(she fi
 發送狀況: A番號 B下單帳號(formula) C回台 D商品合計 E送料 F手數料 G折價 H刷卡台幣 I匯率=H/D J送料台幣. Manual otherwise.
 雜費: B團名 C虎穴境內運 D手續費 E箱重 F包材費. Read by 自動計算價格 G:J via MATCH(O4, 雜費!B).
 賣貨便監視: A1 = IMPORTRANGE(MYS,"訂單表!A1:S"); S = KEY. Read by 登記表 P (VLOOKUP S -> A:D).
+核對 (NEW 2026-12-20, her ask: check registrations vs order mails; sessions read only A1 for the summary):
+- A1 = ONE LET formula spilling everything (A:F). Never type in 核對. Row 1 = summary ("✅ 全部對上" or "⚠️ ① N 本對不上 ② M 本有下單信沒登記").
+- Reads 登記表 B書名 C團名 D數量 H下單網站 M下單日期 by letter, and IMPORTRANGE(ORD) 虎穴!A2:F, 蜜瓜!A2:E, BOOTH!A2:E by col position (虎 1注文番号 2code 3品名 4數量 6出貨日; 蜜/BOOTH 1番号 2品名 3數量 5出貨日). => moving those cols breaks it.
+- Scope (her words): 登記表 C = 已下單 or 蹲入荷中; H in 虎/蜜瓜/B only (まんだらけ M, 駿河屋 駿, others not covered).
+- Dedup (corrected 2026-12-20 after her note): 虎 mails can list one item twice as two 數量1 lines = 2 copies, so identical rows are real from 虎 order 20261003 on and count as-is. 虎 orders up to 20261002 (bug era: copies in big runs, e.g. one order x60; last dup row ORD row 3358) and all 蜜瓜/BOOTH rows are deduped by store|注文番号|code(虎) or name (蜜瓜 order 123463441 mail = 捕食ディベート 數量2 in one line, ORD had it twice). Exception list inside the formula: 虎|20251213-008156|40031283620 (Give me more., mail shows 2 lines = 2 copies). ORD 虎 code column drops the leading 0 of the item code. ORD 虎穴 orders go back to 2023-11. 登記表 T/U/V and W do not dedupe.
+- Name match: lowercase, remove spaces . ・ - ( ) ; BOOTH registry AND order names drop trailing " [shop]" (order side since 2026-12-23); BOOTH order names also match with trailing "(variant)" removed (after the shop tail).
+- ① per in-scope book: 虎 = in-scope D vs 虎 orders dated >= (earliest 登記表 M of the in-scope rows - 14 days; blank M = all orders); 蜜瓜/BOOTH (no order dates) = in-scope D + other rows with M >= 2026/7/5 vs all deduped orders. ② recent order lines (no 出貨日 on any dup, order no. >= oldest order no. shipped in last 45 days per store) whose name has no in-scope row.
+- Known noise in ①: 蹲入荷中 rows dated 12/30 (not yet orderable) show 少訂; books ordered again for groups whose rows are no longer in 登記表 show 下單信比較多.
 Static/manual: EMAIL, 信箱, 公告, 歸檔, 工作表14, 工作表23, 報價單.
 Bound Apps Script: renamed "同人開團資料" on 12/16; Web App doPost = WhalePrinter gas/Code.gs (deployed version 未確認).
 
@@ -84,6 +93,7 @@ ORD bound project ("訂單處理", formerly 未命名的專案). Files: ALLURN, 
 - Trigger: runAllMailJobs (ALLURN). Repo comment says hourly; memory says every 12h. 未確認.
 - MAIL_JOBS (bound version): processToranoanaOrders, processMelonOrders, processBoothOrders, processMandarakeOrders, check*Shipping x4, addMissingCheckboxes; 駿河屋 processSurugayaOrders + checkSurugayaShipping exist (whether in MAIL_JOBS 未確認). Repo RunAll.gs is older (no checkbox/駿河屋).
 - Order scripts (process*Orders): append at getLastRow()+1, dedupe by col A. 虎穴 writes A:E, まんだらけ A:D (others 未確認, said same pattern).
+- Shop tail (2026-12-23, her ask): BOOTH order names = 品名 + " [" + mail 「ショップ名：」 + "]"; まんだらけ = 品名 + " [" + subject 【まんだらけ X】's X + "]". Same format as WhalePrinter (half-width space + []), so 登記表 T:V SUMIF matches. Variants stay in BOOTH names ("名 (variant) [shop]") while WhalePrinter has no variant -> those still mismatch (she hand-fixes). ORD BOOTH rows before order 91130466 and まんだらけ rows before 9403500 have no tail (their registry rows have none either). まんだらけ cleanMandarakeName / mandarakeItemName now strip any "：CODE]" prefix (was nitem- only). Backups + after copies: /mnt/project-files/booth-shopname/.
   => Never put checkboxes/FALSE/formulas on empty rows below data in ORD tabs: getLastRow jumps and new orders land far down.
 - Shipping scripts (fixed col numbers): 虎穴 F出貨日 G追蹤 (TORA_SHIP_COL 6/7); 蜜瓜 E/F (5/6); BOOTH E/F (5/6), 3 subjects, 2nd ヤマト mail only fills F; まんだらけ E/F/G (5, width 3); 駿河屋 E/F/G? (未確認). Match by 注文番号 + item code/name. Then write DOU 本子資訊 出貨日 via openById(BOOK_SS_ID) (repo has placeholder; bound version has real id, 未確認).
   Dedupe by Gmail message IDs in script properties (toraShipDone, melonShipDone, boothShipDone, mandarakeShipDone) + labels "XX出貨已處理". SHIP_SEARCH_DAYS 60.
@@ -97,7 +107,7 @@ Other Apps Script projects (exist, links 未確認): 出貨管理系統, 自動�
 - ESP32 yellow board: published CSV of sheet 自介網頁 (not mapped here).
 
 ## Planned / not yet connected (as of 2026-12-17)
-1. 發送內容(新) -> 物品: connected. She clicked 允許存取 12/17; 物品!L2 now shows 運回批次. 物品 B:D empty only because 發送內容(新) has no rows yet.
+1. 發送內容(新) -> 物品: connected. She clicked 允許存取 12/17; 物品!L2 now shows 運回批次. Batch 2612 (116 item rows) written 12/18; 物品 B2:D117 shows them.
 2. 物品 -> 本子資訊 P: connected 2026-12-17 (old + new averaged together, see 本子資訊).
 3. 發送狀況 B still reads old hidden 發送內容; new batches' 番號 won't find 下單帳號 there. Not discussed with her. (喊單本數 retired, ignore.)
 5. Design gap: 物品 shows ONE batch (K2 filter). When K2 changes, previous batch's prices leave 物品, so anything averaging 物品 alone loses them. P2 now averages old+new, so nothing goes blank, but a book's new-batch price leaves P2 when K2 moves to the next batch. Fix later: archive finished batches (e.g. paste 物品 B:G values into a history tab and add it to P2's VSTACK). Not built.
@@ -110,3 +120,24 @@ Other Apps Script projects (exist, links 未確認): 出貨管理系統, 自動�
 - DOU 登記表: header names used by Web App; letters used by 7 tabs.
 - SHIP 國際運換算器 D/I used by DOU P2; 物品 B:D is spill; 箱子 A:D order used by 物品 F.
 - Same book name across rows = intended (averaging / SUMIF by name). Changing a name in one place breaks lookups.
+- ORD 虎穴 (orders up to 20261002) and 蜜瓜/BOOTH have GAS-duplicated rows; 虎 from 20261003 has none, and there two identical rows can be a real 2-copy order. Anything summing qty without this rule is off. Not fixed (GAS is hers).
+
+## Archive (歸檔), live since 2026-12-21
+- ARC test = 【問問你要不要買】備份資料 `1EIIs9EkKZF4vR7hJZD1MlYotEEpBecGkpfR4BHag7mw`: tabs 登記表歸檔 (A:S = 登記表 letters, T歸檔月份 U月份依據 V列類型 W來源 X來源列號 Y歸檔說明), 本子資訊歸檔 (A:R = 本子資訊 letters, S來源 T來源列號 U歸檔原因). Sample rows only so far.
+- Old backup `14Mqxczop81XKNb3s1MhNFA0j1Gzs3OLiv7qhUoxfxzE` = 同人開團資料-1019 (copy of DOU on 10/19; its IMPORTRANGE cols are 0/blank).
+- 登記表 row identity = 喊單帳號+書名+下單日期 (團名/狀態 change over time). Blank-date rows: match by 帳號+書名.
+- Readers that need FULL 登記表 history: 計數器 A2/C2 (hand-frozen constants 1950+1076 and 161+114 + live counts; 1076 ≈ rows removed after 10/19 backup), 計數器 B3 (avg days), 委託數量 (monthly counts by M), 到貨統計 (per-customer arrived count), 本子資訊 A, 登記表 W. 核對 needs 登記表 rows with M >= 2026/7/5 (蜜瓜/BOOTH matching).
+- Repo copy (WhalePrinter docs/sheets-map.md) synced 2026-12-23.
+- LIVE 2026-12-21: archiveOld + moveOrphanBooksOnce ran on DOU (DELETE_FROM_SOURCE=true). DOU 登記表 1173->552 data rows (621 moved: 2605-2609團 已出貨 + 2), 本子資訊 2383->491 (1892 moved). Archive now 登記表歸檔 3496 rows (header incl.), 本子資訊歸檔 ~2072+1892 dedup'd. Archive has no rows duplicating live. Rule: 團名 older than 3 months AND 狀態=已出貨 -> moved; books move when no live registration uses them and not in 發送內容(新)2612- col E. DOU 登記表/本子資訊 filters: she left them OFF on purpose ("讓它攤開").
+- 核對 A1 (DOU) now reads archive too: reg* = VSTACK(live 登記表 cols, rows of IMPORTRANGE(ARC,"登記表歸檔!A2:M") with 下單日期 >= startd), IMPORTRANGE wrapped in IFERROR (access granted 12-21). After archiving it shows 57/16.
+- 計數器 rewritten 2026-12-21 (her ask) to count live 登記表 + ARC 登記表歸檔 via IMPORTRANGE (no more hand constants 1950+1076 / 161+114): A2 = rows with 數量>0, not wen120606, archive rows marked 正式表已刪掉的未完成列 excluded (3852); C2 = unique 喊單帳號 across both, same exclusion (479); B3 = avg(雜費 通知日期 by 團名 − 下單日期) over both, archive dates are text -> DATEVALUE (43; B2 = B3-10 = 33). Before archiving the old formulas showed 4198 / 31 / 452. Note: LET name 'm0' broke the formula (#ERROR!); use longer names.
+- GAS for archive: /mnt/project-files/archive-gas/歸檔.gs, pasted by her into ARC test sheet's Apps Script (bound) on 2026-12-21, run once in test mode (DELETE_FROM_SOURCE=false). ARC tabs now hold the full merge (登記表歸檔 1743 rows, 本子資訊歸檔 1949) + 歸檔紀錄 log. 歸檔月份 col T is TEXT.
+
+## ORD 訂單處理 archive (live since 2026-12-21)
+- Script 訂單歸檔.gs (copy /mnt/project-files/archive-gas/訂單歸檔.gs) in ARC 備份資料's bound project, beside 歸檔.gs (names o-prefixed). Functions: oPreviewOrderArchive (read only), oArchiveOrders (O_CFG.TEST false = live: write -> re-read verify -> delete bottom-up, 4-min budget, resume-safe), oInstallOrderMonthlyTrigger (1st 05:00). No reset function.
+- Rules (her pick 12-21 "三種一起搬"): A 出貨日 older than 3 months AND 運匠已登記 TRUE; B unshipped exact twin (no+code+name+qty+amt; 蜜/BOOTH/まんだらけ/駿 no code) of an A row (bug duplicates); C no 出貨日, order older than store's first tracked order (虎 20250412, 蜜 122372755, BOOTH 88575751) AND >= 6 months old (虎/駿 by date in order no.; 蜜/BOOTH by 訂單號日曆 in script props ORD_NUMCAL_*, seeded 蜜 122225562@2026/06/17, BOOTH 83052587@2026/06/19).
+- Safe with mail GAS: order mails read only 30 days (ORDER_SEARCH_DAYS 30, dedupe by col A); shipping mails fill existing rows only (unfound -> log). Shipping scripts write by row index: big deletes must not overlap runAllMailJobs (hourly).
+- ARC tabs 虎穴歸檔 (A:H = 虎穴 cols) / 蜜瓜歸檔 / BOOTH歸檔 (A:G) / まんだらけ歸檔 / 駿河屋歸檔 (A:H), then 來源列號 歸檔原因 歸檔日; all text (display values). Log in 歸檔紀錄.
+- 2026-12-21 live run: 虎穴 3503->351 (moved 3152: A1156 B1379 C617), 蜜瓜 174->105 (69), BOOTH 293->163 (130). Verified every archived row == pre-delete row. 虎穴's column-C filter (no criteria) disappeared during the delete.
+- DOU 核對 A1 tora/melo/boothd now = VSTACK(IMPORTRANGE(ORD tab), IFERROR(IMPORTRANGE(ARC "xx歸檔!A2:F/E"), blanks)). Result back to ① 57 ② 5 (was ① 65 between delete and swap).
+- DOU 登記表 T:V (SUMIF on 虎穴訂單/蜜瓜訂單/BOOTH訂單) now count live ORD rows only: old orders and the dup overcount are gone from them.
