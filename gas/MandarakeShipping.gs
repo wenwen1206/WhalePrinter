@@ -14,7 +14,7 @@ var MANDARAKE_SHIP_WIDTH = 3;  // E～G 三欄
 // （跟下單信 GAS 的 cleanMandarakeName 一樣的整理方式，兩邊寫法才對得起來）
 function mandarakeItemName(s) {
   return String(s)
-    .replace(/^[\s\S]*?nitem-[A-Za-z0-9]+\s*[\]］]\s*/, "")
+    .replace(/^[\s\S]*?(?:nitem-[A-Za-z0-9]+|[:：]\s*[A-Za-z0-9][A-Za-z0-9_-]*)\s*[\]］]\s*/, "") // nitem- 以外的 live-、L- 之類代碼也拿掉
     .replace(/\s+/g, " ")
     .replace(/^[\]］:：\s]+/, "")
     .replace(/\s*[\[［][^\]］]*[\]］]\s*$/, "")
